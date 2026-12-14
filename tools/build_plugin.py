@@ -29,7 +29,11 @@ PLATFORMS = {'Windows': ('windows-x64', 'Win64'), 'Darwin': ('macos-arm64', 'Mac
 
 
 def run(*args, **kw):
-    return subprocess.run(args, check=True, text=True, capture_output=True, **kw).stdout.strip()
+    result = subprocess.run(args, text=True, capture_output=True, **kw)
+    if result.returncode:
+        sys.stderr.write(result.stdout[-20000:] + result.stderr[-20000:])
+        raise subprocess.CalledProcessError(result.returncode, args)
+    return result.stdout.strip()
 
 
 def sha256(path):
