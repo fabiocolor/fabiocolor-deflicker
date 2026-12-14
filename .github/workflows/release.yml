@@ -1,0 +1,87 @@
+name: Release builds
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.5.5 OpenEXR==3.5.5 pytest==9.2.0
+      - run: python -m pytest -q
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            platform: linux-x64
+          - runner: macos-15
+            platform: macos-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Version
+        id: version
+        run: |
+          version=$(sed -nE 's/^project\(FabiocolorDeflickerOFX VERSION ([0-9.]+).*/\1/p' ofx/CMakeLists.txt)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF}" = "refs/tags/v$version" ]; then echo "tag_flag=" >> "$GITHUB_OUTPUT"; else echo "tag_flag=--allow-untagged" >> "$GITHUB_OUTPUT"; fi
+      - name: Install packaging dependencies
+        run: python -m pip install numpy==2.5.5 OpenEXR==3.5.5 pyinstaller==6.22.3
+      - name: Install CUDA 12.9
+        if: runner.os == 'Linux'
+        run: |
+          curl -fsSLO https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/cuda-keyring_1.1-1_all.deb
+          sudo dpkg -i cuda-keyring_1.1-1_all.deb
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends cuda-nvcc-12-9 cuda-cudart-dev-12-9 cuda-driver-dev-12-9
+          echo "CUDACXX=/usr/local/cuda-12.9/bin/nvcc" >> "$GITHUB_ENV"
+      - name: Build the plugin
+        run: |
+          extra=()
+          if [ "$RUNNER_OS" = Linux ]; then
+            extra=(--cmake-arg '-DCMAKE_CUDA_ARCHITECTURES=61-real;75-real;80-real;86-real;89-real;90-real;100-real;120-real;120-virtual')
+          fi
+          python tools/build_plugin.py "${{ steps.version.outputs.version }}" --output dist ${{ steps.version.outputs.tag_flag }} "${extra[@]}"
+      - name: Build the command line's engine libraries
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            cmake -S ofx -B build -DCMAKE_BUILD_TYPE=Release -DFCD_BUILD_MOCK_HOST=OFF \
+              '-DCMAKE_CUDA_ARCHITECTURES=61-real;75-real;80-real;86-real;89-real;90-real;100-real;120-real;120-virtual'
+            cmake --build build --parallel 2 --target fcd_cuda_engine fcd_opencl_engine
+          else
+            cmake -S ofx -B build -DCMAKE_BUILD_TYPE=Release -DFCD_BUILD_MOCK_HOST=OFF
+            cmake --build build --parallel 2 --target fcd_metal_engine
+          fi
+      - name: Package the command line
+        run: |
+          python tools/package_cli.py --version "${{ steps.version.outputs.version }}" --output dist \
+            --engine-dir build --engine-dir build/FabiocolorDeflicker.ofx.bundle/Contents/Linux-x86-64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
