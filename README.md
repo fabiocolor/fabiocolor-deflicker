@@ -9,7 +9,10 @@ Resolve, Nuke and other OFX hosts. It also runs from the command line, for
 batch work and AI agents. Built for archives, educators and small restoration
 projects.
 
-<!-- DEMO -->
+![Fabiocolor Deflicker 1.1: original and deflickered, side by side](assets/documentation/demo-1.1.gif)
+
+[Full-quality MP4 (1080p, 31 s)](assets/documentation/demo-1.1.mp4). *Emigrants
+Landing at Ellis Island* (1903), Library of Congress, Paper Print Collection.
 
 Flicker is the brightness and colour pumping between frames that comes from
 uneven exposure, processing or printing. Fabiocolor Deflicker compares each
