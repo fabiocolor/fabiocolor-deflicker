@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 # One product version for every OS. Release builds come only from a clean
 # checkout of the tag v<version> (tools/release.py).
-project(FabiocolorDeflickerOFX VERSION 1.0.0 LANGUAGES CXX)
+project(FabiocolorDeflickerOFX VERSION 1.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)

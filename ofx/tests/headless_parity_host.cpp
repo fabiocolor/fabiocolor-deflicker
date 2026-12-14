@@ -78,7 +78,7 @@ OfxStatus parityBounds(void*, double* a, double* b) { *a = shotFirst; *b = shotL
 
 int main(int argc, char** argv) {
   verify(argc >= 17, "plugin frames-dir width height media-first media-last shot-first shot-last "
-                     "motion-range(0-2) detail legacy(0/1) luma chroma motion output-dir target...");
+                     "movement(0-2) texture-recovery(0-100) texture-scale(0/1) brightness colour motion output-dir target...");
   frameDir = argv[2];
   parityW = std::atoi(argv[3]); parityH = std::atoi(argv[4]);
   const int mediaFirst = std::atoi(argv[5]), mediaLast = std::atoi(argv[6]);
@@ -104,8 +104,8 @@ int main(int argc, char** argv) {
   Properties hp; setInt(H(hp), kOfxImageEffectPropTemporalClipAccess, 0, 1);
   setString(H(hp), kOfxPropName, 0, "com.fabiocolor.headless-parity-host");
   OfxHost hostAPI{H(hp), fetch};
-  auto plugin = getPlugin(1);  // com.fabiocolor.deflicker.slider
-  verify(plugin && std::string(plugin->pluginIdentifier) == "com.fabiocolor.deflicker.slider", "slider plugin");
+  auto plugin = getPlugin(0);
+  verify(plugin && std::string(plugin->pluginIdentifier) == "com.fabiocolor.FabiocolorDeflicker", "plugin identifier");
   plugin->setHost(&hostAPI);
   verify(plugin->mainEntry(kOfxActionLoad, nullptr, nullptr, nullptr) == 0, "load action");
   Effect e; e.output.output = true;
@@ -115,12 +115,12 @@ int main(int argc, char** argv) {
   verify(plugin->mainEntry(kOfxActionDescribe, handle, nullptr, nullptr) == 0, "describe");
   verify(plugin->mainEntry(kOfxImageEffectActionDescribeInContext, handle, ip, nullptr) == 0, "context");
   verify(plugin->mainEntry(kOfxActionCreateInstance, handle, nullptr, nullptr) == 0, "create");
-  e.parameters["motion_range"].props.ints[kOfxParamPropDefault][0] = motionRange;
-  e.parameters["detail"].props.doubles[kOfxParamPropDefault][0] = detail;
-  e.parameters["legacy_detail"].props.ints[kOfxParamPropDefault][0] = legacy;
-  e.parameters["luma"].props.doubles[kOfxParamPropDefault][0] = luma;
-  e.parameters["chroma"].props.doubles[kOfxParamPropDefault][0] = chroma;
-  e.parameters["motion"].props.doubles[kOfxParamPropDefault][0] = motion;
+  e.parameters["movement"].props.ints[kOfxParamPropDefault][0] = motionRange;
+  e.parameters["texture_recovery"].props.doubles[kOfxParamPropDefault][0] = detail;
+  e.parameters["texture_scale"].props.ints[kOfxParamPropDefault][0] = legacy;
+  e.parameters["brightness_tolerance"].props.doubles[kOfxParamPropDefault][0] = luma;
+  e.parameters["colour_tolerance"].props.doubles[kOfxParamPropDefault][0] = chroma;
+  e.parameters["motion_tolerance"].props.doubles[kOfxParamPropDefault][0] = motion;
   setDouble(H(e.source.props), kOfxImageEffectPropFrameRate, 0, 24.);
   double range[] = {double(mediaFirst), double(mediaLast)};
   setDoubleN(H(e.source.props), kOfxImageEffectPropFrameRange, 2, range);

@@ -28,32 +28,38 @@ from . import engine_library as engines
 from . import image_sequence as images
 
 SCHEMA = 'fabiocolor-deflicker-headless/1'
-PLUGIN_ID = 'com.fabiocolor.deflicker.slider'
-PLUGIN_VERSION = '1.0.0'
+PLUGIN_ID = 'com.fabiocolor.FabiocolorDeflicker'
+PLUGIN_VERSION = '1.1.0'
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_NO_ENGINE = 0, 1, 2, 3
+MOVEMENTS = ('slow', 'moderate', 'fast')          # the engine's motion search ranges, in order
+TEXTURE_SCALES = ('resolution', 'height')
 
-# The plugin's parameters (ofx/src/deflicker.cpp, describeInContext), with
-# their OFX names, labels, defaults and ranges.
+# The plugin's controls (ofx/src/deflicker.cpp, defineControls), with their OFX
+# names, labels, defaults and ranges.
 CONTROLS = [
-    {'name': 'motion_range', 'option': '--motion-range', 'label': 'Motion Range', 'type': 'choice',
-     'choices': ['small', 'medium', 'large'], 'plugin_choices': ['Small', 'Medium', 'Large'], 'default': 'small',
-     'hint': 'Content-dependent motion search range.'},
-    {'name': 'detail', 'option': '--detail', 'label': 'Detail to Restore', 'type': 'double', 'default': 1.0,
-     'min': 0.0, 'max': 1.0, 'increment': 0.01,
-     'hint': 'Continuous detail restoration from 0 (temporal filtering only) to 1. The legacy Choice plugin '
-             '(com.fabiocolor.deflicker) entries 0.5/0.75/1.0 are the same values.'},
-    {'name': 'legacy_detail', 'option': '--legacy-detail', 'label': 'Legacy detail', 'type': 'boolean', 'default': False,
-     'hint': 'Use the older height-based detail-restoration scale. Off uses '
-             'the modern resolution-based scale; temporal filtering and motion estimation are unchanged.'},
-    {'name': 'frame_rate_override', 'option': '--frame-rate-override', 'label': 'Frame rate override (0 = host)',
-     'type': 'double', 'default': 0.0, 'min': 0.0, 'max': 240.0,
-     'hint': 'Declares cadence only; frames are not retimed. The engine does not use it; recorded in the summary.'},
-    {'name': 'luma', 'option': '--luma', 'label': 'Luma Threshold', 'type': 'double', 'default': 100.0,
-     'min': 0.0, 'max': 100.0},
-    {'name': 'chroma', 'option': '--chroma', 'label': 'Chroma Threshold', 'type': 'double', 'default': 100.0,
-     'min': 0.0, 'max': 100.0},
-    {'name': 'motion', 'option': '--motion', 'label': 'Motion Threshold', 'type': 'double', 'default': 100.0,
-     'min': 0.0, 'max': 100.0},
+    {'name': 'movement', 'option': '--movement', 'label': 'Movement', 'group': 'Flicker', 'type': 'choice',
+     'choices': list(MOVEMENTS), 'plugin_choices': ['Slow', 'Moderate', 'Fast'], 'default': 'slow',
+     'hint': 'How far the picture moves between frames. Use fast for quick pans and action; slow is quicker to render.'},
+    {'name': 'brightness_tolerance', 'option': '--brightness-tolerance', 'label': 'Brightness Tolerance',
+     'group': 'Flicker', 'type': 'double', 'default': 100.0, 'min': 0.0, 'max': 100.0,
+     'hint': "How different a neighbouring frame's brightness may be and still count. Lower it if moving highlights smear."},
+    {'name': 'colour_tolerance', 'option': '--colour-tolerance', 'label': 'Colour Tolerance',
+     'group': 'Flicker', 'type': 'double', 'default': 100.0, 'min': 0.0, 'max': 100.0,
+     'hint': "How different a neighbouring frame's colour may be and still count. Lower it if colours bleed between frames."},
+    {'name': 'motion_tolerance', 'option': '--motion-tolerance', 'label': 'Motion Tolerance',
+     'group': 'Flicker', 'type': 'double', 'default': 100.0, 'min': 0.0, 'max': 100.0,
+     'hint': 'How much uncertain motion is still trusted. Lower it if fast movement leaves ghosts.'},
+    {'name': 'texture_recovery', 'option': '--texture-recovery', 'label': 'Texture Recovery', 'group': 'Texture',
+     'type': 'double', 'default': 100.0, 'min': 0.0, 'max': 100.0, 'increment': 1.0,
+     'hint': 'How much grain and fine detail to put back, in percent. 0 keeps only the flicker correction.'},
+    {'name': 'texture_scale', 'option': '--texture-scale', 'label': 'Texture Scale', 'group': 'Texture',
+     'type': 'choice', 'choices': list(TEXTURE_SCALES), 'plugin_choices': ['By resolution', 'By height'],
+     'default': 'resolution',
+     'hint': 'Size of the grain that is put back: by resolution (default), or by picture height as in earlier versions.'},
+    {'name': 'source_frame_rate', 'option': '--source-frame-rate', 'label': 'Source Frame Rate', 'type': 'double',
+     'default': 0.0, 'min': 0.0, 'max': 240.0,
+     'hint': "The real frame rate when the host reports it wrongly. 0 uses the host's rate. Frames are never retimed; "
+             'the engine does not use it, so it is only recorded in the summary.'},
 ]
 
 
@@ -66,8 +72,7 @@ def _now():
 
 
 def controls_document():
-    return {'schema': SCHEMA, 'plugin': {'identifier': PLUGIN_ID, 'version': PLUGIN_VERSION,
-                                         'legacy_identifier': 'com.fabiocolor.deflicker'},
+    return {'schema': SCHEMA, 'plugin': {'identifier': PLUGIN_ID, 'version': PLUGIN_VERSION},
             'controls': CONTROLS,
             'auto_modes': [],
             'notes': ['The plugin has no automatic or analysis modes: every control is a fixed value.',
@@ -146,19 +151,24 @@ def build_parser():
     io.add_argument('--dpx-bit-depth', type=int, choices=[10, 16],
                     help='DPX output bit depth. Default: the input DPX depth (10 or 16), else 16.')
     io.add_argument('--summary', help='Summary JSON path (default OUTPUT/fabiocolor-deflicker-render.json).')
-    controls = parser.add_argument_group('plugin controls (same names, defaults and ranges as the OFX plugin)')
-    controls.add_argument('--motion-range', '--motion_range', dest='motion_range', default='small',
-                          type=str.lower, choices=engines.MOTION_RANGES, help='Motion Range (default small).')
-    controls.add_argument('--detail', type=_unit('detail', 0, 1), default=1.0,
-                          help='Detail to Restore, 0..1 (default 1).')
-    controls.add_argument('--legacy-detail', '--legacy_detail', dest='legacy_detail', action='store_true',
-                          help='Legacy detail model (default off).')
-    controls.add_argument('--luma', type=_unit('luma', 0, 100), default=100.0, help='Luma Threshold, 0..100 (default 100).')
-    controls.add_argument('--chroma', type=_unit('chroma', 0, 100), default=100.0, help='Chroma Threshold, 0..100 (default 100).')
-    controls.add_argument('--motion', type=_unit('motion', 0, 100), default=100.0, help='Motion Threshold, 0..100 (default 100).')
-    controls.add_argument('--frame-rate-override', '--frame_rate_override', dest='frame_rate_override',
-                          type=_unit('frame rate override', 0, 240), default=0.0,
-                          help='Frame rate override, 0..240 (default 0 = source). Cadence metadata only; pixels are unaffected.')
+    controls = parser.add_argument_group('plugin controls (same defaults and ranges as the OFX plugin)')
+    controls.add_argument('--movement', default='slow', type=str.lower, choices=MOVEMENTS,
+                          help='Movement: how far the picture moves between frames (default slow).')
+    controls.add_argument('--brightness-tolerance', type=_unit('brightness tolerance', 0, 100), default=100.0,
+                          help='Brightness Tolerance, 0..100 (default 100).')
+    controls.add_argument('--colour-tolerance', '--color-tolerance', dest='colour_tolerance',
+                          type=_unit('colour tolerance', 0, 100), default=100.0,
+                          help='Colour Tolerance, 0..100 (default 100).')
+    controls.add_argument('--motion-tolerance', type=_unit('motion tolerance', 0, 100), default=100.0,
+                          help='Motion Tolerance, 0..100 (default 100).')
+    controls.add_argument('--texture-recovery', '--texture', dest='texture_recovery',
+                          type=_unit('texture recovery', 0, 100), default=100.0,
+                          help='Texture Recovery in percent, 0..100 (default 100; 0 = flicker correction only).')
+    controls.add_argument('--texture-scale', default='resolution', type=str.lower, choices=TEXTURE_SCALES,
+                          help='Texture Scale: resolution (default) or height.')
+    controls.add_argument('--source-frame-rate', type=_unit('source frame rate', 0, 240), default=0.0,
+                          help='Source Frame Rate, 0..240 (default 0 = from the source). Recorded only; '
+                               'pixels are unaffected.')
     run = parser.add_argument_group('execution')
     run.add_argument('--backend', choices=['auto', *engines.backends_for_platform()], default='auto',
                      help='Engine backend. auto picks as the plugin does: CUDA where usable, else OpenCL (Metal on macOS).')
@@ -261,9 +271,18 @@ def _compact(frames):
 
 
 def _params(args):
-    return {'motion_range': args.motion_range, 'detail': args.detail, 'legacy_detail': bool(args.legacy_detail),
-            'luma': args.luma, 'chroma': args.chroma, 'motion': args.motion,
-            'frame_rate_override': args.frame_rate_override}
+    return {'movement': args.movement, 'brightness_tolerance': args.brightness_tolerance,
+            'colour_tolerance': args.colour_tolerance, 'motion_tolerance': args.motion_tolerance,
+            'texture_recovery': args.texture_recovery, 'texture_scale': args.texture_scale,
+            'source_frame_rate': args.source_frame_rate}
+
+
+def engine_controls(params):
+    """The engine's arguments for the controls, converted exactly as the plugin converts them."""
+    return {'motion_range': engines.MOTION_RANGES[MOVEMENTS.index(params['movement'])],
+            'detail': params['texture_recovery'] / 100.0, 'legacy_detail': params['texture_scale'] == 'height',
+            'luma': params['brightness_tolerance'], 'chroma': params['colour_tolerance'],
+            'motion': params['motion_tolerance']}
 
 
 def _layout_summary(layout, sequence):
@@ -377,8 +396,7 @@ def render(args, planned, summary, log):
             if index == 0:
                 summary['input'].update(_layout_summary(loaded[row['center']][2], sequence))
             started = time.perf_counter()
-            result = engine.render([f[0] for f in loaded], row['center'], params['motion_range'], params['detail'],
-                                   params['legacy_detail'], params['luma'], params['chroma'], params['motion'],
+            result = engine.render([f[0] for f in loaded], row['center'], **engine_controls(params),
                                    keys=[f - first + 1 for f in range(lo, hi + 1)])
             engine_seconds = time.perf_counter() - started
             if not np.isfinite(result).all():

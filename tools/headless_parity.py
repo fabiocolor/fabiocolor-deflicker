@@ -32,16 +32,15 @@ sys.path.insert(0, str(ROOT / 'src'))
 from fabiocolor_deflicker import engine_library as engines  # noqa: E402
 from fabiocolor_deflicker import headless, image_sequence as images  # noqa: E402
 
-CONTROL_DEFAULTS = {'motion_range': 'small', 'detail': 1.0, 'legacy_detail': False, 'luma': 100.0, 'chroma': 100.0,
-                    'motion': 100.0}
+CONTROL_DEFAULTS = {'movement': 'slow', 'brightness_tolerance': 100.0, 'colour_tolerance': 100.0,
+                    'motion_tolerance': 100.0, 'texture_recovery': 100.0, 'texture_scale': 'resolution'}
 
 
 def control_flags(controls):
-    flags = ['--motion-range', controls['motion_range'], '--detail', repr(controls['detail']),
-             '--luma', repr(controls['luma']), '--chroma', repr(controls['chroma']), '--motion', repr(controls['motion'])]
-    if controls['legacy_detail']:
-        flags.append('--legacy-detail')
-    return flags
+    return ['--movement', controls['movement'], '--brightness-tolerance', repr(controls['brightness_tolerance']),
+            '--colour-tolerance', repr(controls['colour_tolerance']),
+            '--motion-tolerance', repr(controls['motion_tolerance']),
+            '--texture-recovery', repr(controls['texture_recovery']), '--texture-scale', controls['texture_scale']]
 
 
 def sha256_bytes(data):
@@ -101,9 +100,10 @@ def run_case(case, args, work, report_cases):
     plugin_seconds = 0.0
     for (first, last), targets in groups.items():
         command = [args.host, args.plugin, str(frames_dir), str(width), str(height), str(media[0]), str(media[1]),
-                   str(first), str(last), str(engines.MOTION_RANGES.index(controls['motion_range'])),
-                   repr(controls['detail']), str(int(controls['legacy_detail'])), repr(controls['luma']),
-                   repr(controls['chroma']), repr(controls['motion']), str(plugin_out), *map(str, targets)]
+                   str(first), str(last), str(headless.MOVEMENTS.index(controls['movement'])),
+                   repr(controls['texture_recovery']), str(headless.TEXTURE_SCALES.index(controls['texture_scale'])),
+                   repr(controls['brightness_tolerance']), repr(controls['colour_tolerance']),
+                   repr(controls['motion_tolerance']), str(plugin_out), *map(str, targets)]
         started = time.perf_counter()
         # Keep the plugin's log out of the user's host log.
         hosted = subprocess.run(command, capture_output=True, text=True,
@@ -128,9 +128,8 @@ def run_case(case, args, work, report_cases):
             if host_engine is not None:
                 lo, hi = r['window']
                 window = [np.fromfile(frames_dir / f'{f}.rgb32', np.float32).reshape(height, width, 3) for f in range(lo, hi + 1)]
-                hosted = host_engine.render(window, r['center'], controls['motion_range'], controls['detail'],
-                                            controls['legacy_detail'], controls['luma'], controls['chroma'],
-                                            controls['motion'], keys=list(range(lo, hi + 1)), host_route=True)
+                hosted = host_engine.render(window, r['center'], **headless.engine_controls(controls),
+                                            keys=list(range(lo, hi + 1)), host_route=True)
                 row['host_gpu_route_vs_plugin'] = compare(hosted, plugin_rgb)
             results.append(row)
     finally:

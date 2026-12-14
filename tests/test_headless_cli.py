@@ -35,8 +35,9 @@ class FakeEngine:
     def __init__(self):
         self.calls = []
 
-    def render(self, frames, center, *controls, keys=None, host_route=False):
-        self.calls.append((len(frames), center, controls, keys))
+    def render(self, frames, center, motion_range, detail, legacy_detail, luma, chroma, motion, keys=None,
+               host_route=False):
+        self.calls.append((len(frames), center, (motion_range, detail, legacy_detail, luma, chroma, motion), keys))
         return np.mean(np.stack(frames), axis=0).astype(np.float32) + np.float32(0.25)
 
     def close(self):
@@ -161,21 +162,22 @@ def test_windows_match_the_plugin_rule(tmp_path, capsys):
 def test_render_writes_only_targets_with_summary(tmp_path, capsys, fake_engine):
     source = write_dpx_sequence(tmp_path / 'in', range(10, 30))
     code, summary = run(['render', '-i', str(tmp_path / 'in'), '-o', str(tmp_path / 'out'), '--frames', '12-13',
-                         '--shot-range', '11-25', '--output-format', 'exr', '--detail', '0.5', '--motion-range', 'large',
-                         '--legacy-detail', '--quiet'], capsys)
+                         '--shot-range', '11-25', '--output-format', 'exr', '--texture-recovery', '50', '--movement', 'fast',
+                         '--texture-scale', 'height', '--colour-tolerance', '60', '--quiet'], capsys)
     assert code == 0 and summary['status'] == 'ok' and summary['exit_code'] == 0
     assert sorted(p.name for p in (tmp_path / 'out').iterdir()) == [
         'fabiocolor-deflicker-render.json', 'scan.0000012.exr', 'scan.0000013.exr']
     assert json.loads((tmp_path / 'out' / 'fabiocolor-deflicker-render.json').read_text())['frames'] == summary['frames']
     assert [c[:2] for c in fake_engine.calls] == [(7, 1), (8, 2)]   # windows 11-17 and 11-18 (shot starts at 11)
-    assert fake_engine.calls[0][2] == ('large', 0.5, True, 100.0, 100.0, 100.0)
+    assert fake_engine.calls[0][2] == ('large', 0.5, True, 100.0, 60.0, 100.0)
     expected = np.mean(np.stack([source[f] for f in range(11, 18)]), axis=0) + np.float32(0.25)
     out, _ = images.read_exr(tmp_path / 'out' / 'scan.0000012.exr')
     assert np.array_equal(out, expected.astype(np.float32))
     row = summary['frames'][0]
     assert row['window'] == [11, 17] and row['output_sha256'] and row['stats']['max_abs_delta'] > 0
-    assert summary['params'] == {'motion_range': 'large', 'detail': 0.5, 'legacy_detail': True, 'luma': 100.0,
-                                 'chroma': 100.0, 'motion': 100.0, 'frame_rate_override': 0.0}
+    assert summary['params'] == {'movement': 'fast', 'brightness_tolerance': 100.0, 'colour_tolerance': 60.0,
+                                 'motion_tolerance': 100.0, 'texture_recovery': 50.0, 'texture_scale': 'height',
+                                 'source_frame_rate': 0.0}
     assert summary['backend']['selected'] == 'fake' and summary['input']['bit_depth'] == 10
     for key in ('read_seconds', 'engine_seconds', 'write_seconds', 'total_seconds'):
         assert summary['timings'][key] >= 0
@@ -257,7 +259,7 @@ def test_refuses_input_folder_existing_outputs_and_gaps(tmp_path, capsys, fake_e
 
 def test_control_ranges_are_enforced(tmp_path):
     with pytest.raises(SystemExit) as exit_info:
-        headless.main(['render', '-i', str(tmp_path), '-o', str(tmp_path / 'o'), '--detail', '1.5'])
+        headless.main(['render', '-i', str(tmp_path), '-o', str(tmp_path / 'o'), '--texture-recovery', '101'])
     assert exit_info.value.code == 2
 
 
@@ -270,14 +272,16 @@ def test_missing_engine_exits_3(tmp_path, capsys, monkeypatch):
 
 def test_controls_match_the_plugin_definition():
     source = (ROOT / 'ofx' / 'src' / 'deflicker.cpp').read_text(encoding='utf-8')
-    assert 'defineParam(ps,"motion_range",kOfxParamTypeChoice,"Motion Range",{"Small","Medium","Large"})' in source
-    for name, label in (('luma', 'Luma Threshold'), ('chroma', 'Chroma Threshold'), ('motion', 'Motion Threshold')):
-        assert f'defineParam(ps,"{name}",kOfxParamTypeDouble,"{label}")' in source
-    assert 'propSetDouble(p,kOfxParamPropDefault,0,100.)' in source and 'propSetDouble(p,kOfxParamPropMax,0,100.)' in source
-    assert re.search(r'make_pair\(kOfxParamPropDefault,1\.\),\{kOfxParamPropMin,0\.\},\{kOfxParamPropMax,1\.\}', source)
-    assert 'si(p,kOfxParamPropDefault,0);}' in source.split('void defineLegacyParam')[1].split('\n')[0]
-    assert 'int lo=std::max(range[0],t-5),hi=std::min(range[1],t+5)' in source
     documented = {c['name']: c for c in headless.controls_document()['controls']}
-    assert documented['detail']['default'] == 1.0 and documented['luma']['default'] == 100.0
-    assert documented['motion_range']['default'] == 'small' and documented['legacy_detail']['default'] is False
+    for c in documented.values():
+        assert f'"{c["name"]}","{c["label"]}",' in source, c['name']
+        if c['type'] == 'choice':
+            assert '{' + ','.join(f'"{x}"' for x in c['plugin_choices']) + '}' in source
+        else:
+            assert f'"{c["label"].lower()}",{c["default"]:g}.,{c["min"]:g}.,{c["max"]:g}.,1.)' in source
+    # The plugin converts Texture Recovery to the engine's 0-1 range exactly as the CLI does.
+    assert 'detail=recovery/100.;' in source
+    assert headless.engine_controls({**{c['name']: c['default'] for c in documented.values()}}) == {
+        'motion_range': 'small', 'detail': 1.0, 'legacy_detail': False, 'luma': 100.0, 'chroma': 100.0, 'motion': 100.0}
+    assert 'int lo=std::max(range[0],t-5),hi=std::min(range[1],t+5)' in source
     assert engines.CONTEXT == 5 and engines.MAX_WINDOW == 11
