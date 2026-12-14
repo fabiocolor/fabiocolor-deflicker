@@ -75,6 +75,7 @@ std::mutex renderMutex;
 std::mutex moduleLifecycleMutex;
 std::array<bool,2> loadedVersions{false,false};
 std::array<OfxHost*,2> versionHosts{nullptr,nullptr};
+constexpr const char* kPluginIdentifier="com.fabiocolor.FabiocolorDeflicker";
 std::atomic<bool> workerCleanupFailed{false};
 struct Error:std::runtime_error { OfxStatus status; Error(OfxStatus s,const std::string&m):std::runtime_error(m),status(s){} };
 // The host declined an image it is expected to provide. Some hosts do this for
@@ -92,7 +93,7 @@ double number(OfxPropertySetHandle p,const char*k,int i=0){double v=0;check(prop
 void si(OfxPropertySetHandle p,const char*k,int v){check(prop->propSetInt(p,k,0,v),k);}
 void ss(OfxPropertySetHandle p,const char*k,const char*v,int i=0){check(prop->propSetString(p,k,i,v),k);}
 std::atomic<uint64_t> nextInstanceIdentity{1};
-struct Instance {uint64_t sourceIdentity=nextInstanceIdentity.fetch_add(1),sourceGeneration=0;OfxImageClipHandle source,output;OfxParamHandle range,detail,luma,chroma,motion,legacy,cadence;bool continuousDetail=false;double sequenceFirst=std::nan(""),sequenceLast=std::nan("");int sequenceInteractive=-1,sequenceStatus=-1;std::mutex identityMutex;std::vector<int> identityTimes;};
+struct Instance {uint64_t sourceIdentity=nextInstanceIdentity.fetch_add(1),sourceGeneration=0;OfxImageClipHandle source,output;OfxParamHandle range,detail,luma,chroma,motion,legacy,cadence;double sequenceFirst=std::nan(""),sequenceLast=std::nan("");int sequenceInteractive=-1,sequenceStatus=-1;std::mutex identityMutex;std::vector<int> identityTimes;};
 OfxPropertySetHandle properties(OfxImageEffectHandle e){OfxPropertySetHandle p;check(fx->getPropertySet(e,&p),"effect properties");return p;}
 Instance& instance(OfxImageEffectHandle e){void*p=nullptr;check(prop->propGetPointer(properties(e),kOfxPropInstanceData,0,&p),"instance data");require(p,"missing instance",kOfxStatErrBadHandle);return *static_cast<Instance*>(p);}
 std::string hostName(){if(!host||!host->host||!prop)return {};char*name=nullptr;return prop->propGetString(host->host,kOfxPropName,0,&name)==kOfxStatOK&&name?std::string(name):std::string();}
@@ -165,7 +166,7 @@ Cadence sourceCadence(Instance&i,OfxImageEffectHandle effect,double time){
  auto sp=prop->propGetDouble(properties(effect),kOfxImageEffectPropFrameRate,0,&project);
  Cadence chosen{mapped,"source_mapped"};
  if(sm==kOfxStatErrUnknown){chosen={unmapped,"source_unmapped"};if(su==kOfxStatErrUnknown)chosen={project,"instance_project"};}
- double overrideRate=0.;check(params->paramGetValueAtTime(i.cadence,time,&overrideRate),"source frame rate override");
+ double overrideRate=0.;check(params->paramGetValueAtTime(i.cadence,time,&overrideRate),"source frame rate");
  require(std::isfinite(overrideRate)&&overrideRate>=0.&&overrideRate<=240.,"invalid source frame rate override");
  auto selected=sm==kOfxStatErrUnknown?(su==kOfxStatErrUnknown?sp:su):sm;
  if(overrideRate>0.){chosen={overrideRate,"explicit_override"};selected=kOfxStatOK;}
@@ -722,7 +723,7 @@ bool sourceChangeInvalidates(OfxPropertySetHandle in){
  if(reason!=kOfxChangeUserEdited&&reason!=kOfxChangePluginEdited&&reason!=kOfxChangeTime)return true;
  // Our controls affect filtering/cadence, never fetched RGB conversion. Actual
  // cadence and runtime/layout still independently bind the transport scope.
- if(type==kOfxTypeParameter)for(const char*parameter:{"motion_range","detail","legacy_detail","frame_rate_override","luma","chroma","motion"})if(name==parameter)return false;
+ if(type==kOfxTypeParameter)for(const char*parameter:{"movement","texture_recovery","texture_scale","source_frame_rate","brightness_tolerance","colour_tolerance","motion_tolerance"})if(name==parameter)return false;
  // A documented time notification is not a connection/content edit. The exact
  // requested frame and current image UID must still match at every cache hit.
  if(reason==kOfxChangeTime&&type==kOfxTypeClip&&(name=="Source"||name=="Output"))return false;
@@ -960,7 +961,7 @@ OfxStatus render(OfxImageEffectHandle e,OfxPropertySetHandle in){
  scaleOne(in);const int actionField=admitActionField(e,in);int t=frameTime(in);auto&i=instance(e);fcd::log::info("render_begin","instance="+std::to_string(i.sourceIdentity)+" frame="+std::to_string(t));require(!workerCleanupFailed,"prior worker cleanup unverified; pixels retained",kOfxStatFailed);auto range=sourceRange(i,e,kOfxImageEffectActionRender,t);if(filmworkzHost()){std::lock_guard<std::mutex>identityLock(i.identityMutex);i.identityTimes.clear();}require(t>=range[0]&&t<=range[1],"render time outside source range");
  auto cadence=sourceCadence(i,e,t);double fps=cadence.value;
  int lo=std::max(range[0],t-5),hi=std::min(range[1],t+5),n=hi-lo+1;
- int mr=0,detailChoice=0,legacy=0;double detail=1.,ly=100,lc=100,lm=100;check(params->paramGetValueAtTime(i.range,t,&mr),"motion range");if(i.continuousDetail){check(params->paramGetValueAtTime(i.detail,t,&detail),"detail");}else{check(params->paramGetValueAtTime(i.detail,t,&detailChoice),"detail");require(detailChoice>=0&&detailChoice<3,"unsupported legacy detail choice");detail=std::array<double,3>{.5,.75,1.}[detailChoice];}check(params->paramGetValueAtTime(i.legacy,t,&legacy),"legacy detail");check(params->paramGetValueAtTime(i.luma,t,&ly),"luma threshold");check(params->paramGetValueAtTime(i.chroma,t,&lc),"chroma threshold");check(params->paramGetValueAtTime(i.motion,t,&lm),"motion threshold");require((legacy==0||legacy==1)&&mr>=0&&mr<3&&std::isfinite(detail)&&detail>=0.&&detail<=1.&&std::isfinite(ly)&&std::isfinite(lc)&&std::isfinite(lm)&&std::min({ly,lc,lm})>=0&&std::max({ly,lc,lm})<=100,"unsupported parameter values");
+ int mr=0,legacy=0;double recovery=100.,detail=1.,ly=100,lc=100,lm=100;check(params->paramGetValueAtTime(i.range,t,&mr),"movement");check(params->paramGetValueAtTime(i.detail,t,&recovery),"texture recovery");detail=recovery/100.;check(params->paramGetValueAtTime(i.legacy,t,&legacy),"texture scale");check(params->paramGetValueAtTime(i.luma,t,&ly),"brightness tolerance");check(params->paramGetValueAtTime(i.chroma,t,&lc),"colour tolerance");check(params->paramGetValueAtTime(i.motion,t,&lm),"motion tolerance");require((legacy==0||legacy==1)&&mr>=0&&mr<3&&std::isfinite(recovery)&&recovery>=0.&&recovery<=100.&&std::isfinite(ly)&&std::isfinite(lc)&&std::isfinite(lm)&&std::min({ly,lc,lm})>=0&&std::max({ly,lc,lm})<=100,"unsupported parameter values");
  auto config=runtimeConfig();
  // Per-render receipt folders only where an audit directory is configured or
  // the worker needs one; otherwise the plugin log records each render.
@@ -1210,21 +1211,27 @@ OfxStatus render(OfxImageEffectHandle e,OfxPropertySetHandle in){
  if(sourceManifest){session->sourceEntries=std::move(plannedSlots);session->sourceScope=sourceScope;session->sourceAge=plannedAge;}
  commitOutput();publishRender(work,status.str(),renderSummary("worker",elapsed(workerCallStarted,workerCallFinished)));workerGuard.published=true;idleReaper.deferLocked("render_complete");return kOfxStatOK;
 }
-void defineCadenceParam(OfxParamSetHandle set){
- OfxPropertySetHandle p;check(params->paramDefine(set,kOfxParamTypeDouble,"frame_rate_override",&p),"define source frame rate override");
- ss(p,kOfxPropLabel,"Frame rate override (0 = host)");ss(p,kOfxParamPropHint,"Use the source frame rate when the host reports it incorrectly. Zero uses the host rate. This declares cadence only; frames are not retimed.");si(p,kOfxParamPropAnimates,0);
- check(prop->propSetDouble(p,kOfxParamPropDefault,0,0.),"cadence default");check(prop->propSetDouble(p,kOfxParamPropMin,0,0.),"cadence minimum");check(prop->propSetDouble(p,kOfxParamPropMax,0,240.),"cadence maximum");
+OfxPropertySetHandle defineControl(OfxParamSetHandle set,const char*type,const char*name,const char*label,const char*hint,const char*parent){
+ OfxPropertySetHandle p;check(params->paramDefine(set,type,name,&p),name);ss(p,kOfxPropLabel,label);ss(p,kOfxParamPropHint,hint);
+ if(parent)ss(p,kOfxParamPropParent,parent);if(std::strcmp(type,kOfxParamTypeGroup)!=0)si(p,kOfxParamPropAnimates,0);return p;
 }
-void defineLegacyParam(OfxParamSetHandle set){OfxPropertySetHandle p;check(params->paramDefine(set,kOfxParamTypeBoolean,"legacy_detail",&p),"define legacy detail");ss(p,kOfxPropLabel,"Legacy detail");ss(p,kOfxParamPropHint,"Use the older height-based detail-restoration scale. Off uses the modern resolution-based scale; temporal filtering and motion estimation are unchanged.");si(p,kOfxParamPropAnimates,0);si(p,kOfxParamPropDefault,0);}
-void defineParam(OfxParamSetHandle set,const char*name,const char*type,const char*label,const std::vector<const char*>&choices={}){OfxPropertySetHandle p;check(params->paramDefine(set,type,name,&p),"define parameter");ss(p,kOfxPropLabel,label);si(p,kOfxParamPropAnimates,0);if(choices.empty()){check(prop->propSetDouble(p,kOfxParamPropDefault,0,100.),"default");check(prop->propSetDouble(p,kOfxParamPropMin,0,0.),"min");check(prop->propSetDouble(p,kOfxParamPropMax,0,100.),"max");}else{for(size_t j=0;j<choices.size();++j)ss(p,kOfxParamPropChoiceOption,choices[j],int(j));si(p,kOfxParamPropDefault,std::strcmp(name,"detail")==0?2:0);}}
-void defineDetailSlider(OfxParamSetHandle set){
- OfxPropertySetHandle p;check(params->paramDefine(set,kOfxParamTypeDouble,"detail",&p),"define detail slider");
- ss(p,kOfxPropLabel,"Detail to Restore");ss(p,kOfxParamPropHint,"Continuous detail restoration from 0 (temporal filtering only) to 1. Default 1; values such as 0.5 and 0.75 retain their exact processing values.");ss(p,kOfxParamPropDoubleType,kOfxParamDoubleTypePlain);si(p,kOfxParamPropAnimates,0);
- for(auto setting:{std::make_pair(kOfxParamPropDefault,1.),{kOfxParamPropMin,0.},{kOfxParamPropMax,1.},{kOfxParamPropDisplayMin,0.},{kOfxParamPropDisplayMax,1.},{kOfxParamPropIncrement,.01}})check(prop->propSetDouble(p,setting.first,0,setting.second),"detail slider property");
- // Digits is a presentation hint: Nucoda reports ErrUnknown for it. Only
- // absence is optional; every other error and every numeric property is fatal.
- auto digitsStatus=prop->propSetInt(p,kOfxParamPropDigits,0,3);
+void defineRange(OfxPropertySetHandle p,const char*name,double fallback,double low,double high,double step){
+ for(auto setting:{std::make_pair(kOfxParamPropDefault,fallback),{kOfxParamPropMin,low},{kOfxParamPropMax,high},{kOfxParamPropDisplayMin,low},{kOfxParamPropDisplayMax,high},{kOfxParamPropIncrement,step}})check(prop->propSetDouble(p,setting.first,0,setting.second),name);
+ // Digits is a presentation hint some hosts do not know (ErrUnknown); every other error is fatal.
+ auto digitsStatus=prop->propSetInt(p,kOfxParamPropDigits,0,1);
  if(digitsStatus!=kOfxStatErrUnknown)check(digitsStatus,kOfxParamPropDigits);
+}
+void defineChoice(OfxPropertySetHandle p,const std::vector<const char*>&choices){for(size_t j=0;j<choices.size();++j)ss(p,kOfxParamPropChoiceOption,choices[j],int(j));si(p,kOfxParamPropDefault,0);}
+void defineControls(OfxParamSetHandle set){
+ defineControl(set,kOfxParamTypeGroup,"flicker","Flicker","How strongly neighbouring frames are blended to even out brightness and colour.",nullptr);
+ defineChoice(defineControl(set,kOfxParamTypeChoice,"movement","Movement","How far the picture moves between frames. Use Fast for quick pans and action; Slow is quicker to render.","flicker"),{"Slow","Moderate","Fast"});
+ defineRange(defineControl(set,kOfxParamTypeDouble,"brightness_tolerance","Brightness Tolerance","How different a neighbouring frame's brightness may be and still count. Lower it if moving highlights smear.","flicker"),"brightness tolerance",100.,0.,100.,1.);
+ defineRange(defineControl(set,kOfxParamTypeDouble,"colour_tolerance","Colour Tolerance","How different a neighbouring frame's colour may be and still count. Lower it if colours bleed between frames.","flicker"),"colour tolerance",100.,0.,100.,1.);
+ defineRange(defineControl(set,kOfxParamTypeDouble,"motion_tolerance","Motion Tolerance","How much uncertain motion is still trusted. Lower it if fast movement leaves ghosts.","flicker"),"motion tolerance",100.,0.,100.,1.);
+ defineControl(set,kOfxParamTypeGroup,"texture","Texture","Grain and fine detail put back after the flicker is evened out.",nullptr);
+ {auto p=defineControl(set,kOfxParamTypeDouble,"texture_recovery","Texture Recovery","How much grain and fine detail to put back, in percent. 0 keeps only the flicker correction.","texture");ss(p,kOfxParamPropDoubleType,kOfxParamDoubleTypePlain);defineRange(p,"texture recovery",100.,0.,100.,1.);}
+ defineChoice(defineControl(set,kOfxParamTypeChoice,"texture_scale","Texture Scale","Size of the grain that is put back: by resolution (default), or by picture height as in earlier versions.","texture"),{"By resolution","By height"});
+ defineRange(defineControl(set,kOfxParamTypeDouble,"source_frame_rate","Source Frame Rate","Set the real frame rate when the host reports it wrongly. 0 uses the host's rate. Frames are never retimed.",nullptr),"source frame rate",0.,0.,240.,1.);
 }
 // Project rectangle in canonical coordinates: the OFX project extent runs from
 // (0,0); ProjectOffset positions the letterboxed project size, not the extent.
@@ -1265,7 +1272,7 @@ std::string hostVersionLabel(){
  std::string out;for(int k=0;k<std::min(n,4);++k){int x=0;if(prop->propGetInt(host->host,kOfxPropVersion,k,&x)!=kOfxStatOK)break;out+=(k?".":"")+std::to_string(x);}return out;
 }
 void logSession(int version){
- std::ostringstream o;o<<"plugin="<<(version==1?"com.fabiocolor.deflicker.slider":"com.fabiocolor.deflicker")<<" version="<<FCD_PLUGIN_VERSION<<" build="<<FCD_BUILD_ID<<" engines=";
+ std::ostringstream o;o<<"plugin="<<kPluginIdentifier<<" version="<<FCD_PLUGIN_VERSION<<" build="<<FCD_BUILD_ID<<" engines=";
 #if defined(FCD_WITH_METAL_ENGINE)
  o<<"metal";
 #elif defined(FCD_WITH_CUDA_ENGINE)
@@ -1331,9 +1338,9 @@ return workerCleanupFailed?kOfxStatFailed:kOfxStatOK;}
  if(env("FABIOCOLOR_DEFLICKER_ENGINE")!="worker"&&env("FABIOCOLOR_DEFLICKER_ENGINE")!="cuda"&&env("FABIOCOLOR_DEFLICKER_HOST_OPENCL")!="0"){
   auto status=prop->propSetString(p,"OfxImageEffectPropOpenCLRenderSupported",0,"true");if(status!=kOfxStatErrUnknown)check(status,"OfxImageEffectPropOpenCLRenderSupported");}
 #endif
-ss(p,kOfxPropLabel,version==0?"Fabiocolor Deflicker (0.1)":"Fabiocolor Deflicker");ss(p,kOfxImageEffectPluginPropGrouping,"Fabiocolor");ss(p,kOfxImageEffectPropSupportedContexts,kOfxImageEffectContextFilter);ss(p,kOfxImageEffectPropSupportedPixelDepths,kOfxBitDepthFloat,0);ss(p,kOfxImageEffectPropSupportedPixelDepths,kOfxBitDepthHalf,1);ss(p,kOfxImageEffectPropSupportedPixelDepths,kOfxBitDepthShort,2);ss(p,kOfxImageEffectPluginRenderThreadSafety,kOfxImageEffectRenderInstanceSafe);si(p,kOfxImageEffectPluginPropHostFrameThreading,0);si(p,kOfxImageEffectPropSupportsTiles,0);si(p,kOfxImageEffectPropSupportsMultiResolution,0);si(p,kOfxImageEffectPropTemporalClipAccess,1);si(p,kOfxImageEffectPropSupportsMultipleClipPARs,0);si(p,kOfxImageEffectPropSupportsMultipleClipDepths,0);return kOfxStatOK;}
- if(std::strcmp(action,kOfxImageEffectActionDescribeInContext)==0){require(str(in,kOfxImageEffectPropContext)==kOfxImageEffectContextFilter,"Filter context required");for(auto name:{kOfxImageEffectSimpleSourceClipName,kOfxImageEffectOutputClipName}){OfxPropertySetHandle p;check(fx->clipDefine(e,name,&p),"define clip");ss(p,kOfxImageEffectPropSupportedComponents,kOfxImageComponentRGB,0);ss(p,kOfxImageEffectPropSupportedComponents,kOfxImageComponentRGBA,1);si(p,kOfxImageEffectPropSupportsTiles,0);if(std::strcmp(name,"Source")==0)si(p,kOfxImageEffectPropTemporalClipAccess,1);}OfxParamSetHandle ps;check(fx->getParamSet(e,&ps),"parameter set");defineParam(ps,"motion_range",kOfxParamTypeChoice,"Motion Range",{"Small","Medium","Large"});if(version==0)defineParam(ps,"detail",kOfxParamTypeChoice,"Detail to Restore",{"0.5","0.75","1.0"});else defineDetailSlider(ps);defineLegacyParam(ps);defineCadenceParam(ps);defineParam(ps,"luma",kOfxParamTypeDouble,"Luma Threshold");defineParam(ps,"chroma",kOfxParamTypeDouble,"Chroma Threshold");defineParam(ps,"motion",kOfxParamTypeDouble,"Motion Threshold");return kOfxStatOK;}
- if(std::strcmp(action,kOfxActionCreateInstance)==0){auto i=std::make_unique<Instance>();i->continuousDetail=version==1;check(fx->clipGetHandle(e,"Source",&i->source,nullptr),"source clip");check(fx->clipGetHandle(e,"Output",&i->output,nullptr),"output clip");OfxParamSetHandle ps;check(fx->getParamSet(e,&ps),"parameters");for(auto pair:{std::make_pair("motion_range",&i->range),{"detail",&i->detail},{"luma",&i->luma},{"chroma",&i->chroma},{"motion",&i->motion},{"legacy_detail",&i->legacy},{"frame_rate_override",&i->cadence}})check(params->paramGetHandle(ps,pair.first,pair.second,nullptr),"parameter handle");check(prop->propSetPointer(properties(e),kOfxPropInstanceData,0,i.get()),"set instance");fcd::log::info("instance_create","instance="+std::to_string(i->sourceIdentity)+" plugin_major="+std::to_string(version));i.release();return kOfxStatOK;}
+ss(p,kOfxPropLabel,"Fabiocolor Deflicker");ss(p,kOfxImageEffectPluginPropGrouping,"Fabiocolor");ss(p,kOfxImageEffectPropSupportedContexts,kOfxImageEffectContextFilter);ss(p,kOfxImageEffectPropSupportedPixelDepths,kOfxBitDepthFloat,0);ss(p,kOfxImageEffectPropSupportedPixelDepths,kOfxBitDepthHalf,1);ss(p,kOfxImageEffectPropSupportedPixelDepths,kOfxBitDepthShort,2);ss(p,kOfxImageEffectPluginRenderThreadSafety,kOfxImageEffectRenderInstanceSafe);si(p,kOfxImageEffectPluginPropHostFrameThreading,0);si(p,kOfxImageEffectPropSupportsTiles,0);si(p,kOfxImageEffectPropSupportsMultiResolution,0);si(p,kOfxImageEffectPropTemporalClipAccess,1);si(p,kOfxImageEffectPropSupportsMultipleClipPARs,0);si(p,kOfxImageEffectPropSupportsMultipleClipDepths,0);return kOfxStatOK;}
+ if(std::strcmp(action,kOfxImageEffectActionDescribeInContext)==0){require(str(in,kOfxImageEffectPropContext)==kOfxImageEffectContextFilter,"Filter context required");for(auto name:{kOfxImageEffectSimpleSourceClipName,kOfxImageEffectOutputClipName}){OfxPropertySetHandle p;check(fx->clipDefine(e,name,&p),"define clip");ss(p,kOfxImageEffectPropSupportedComponents,kOfxImageComponentRGB,0);ss(p,kOfxImageEffectPropSupportedComponents,kOfxImageComponentRGBA,1);si(p,kOfxImageEffectPropSupportsTiles,0);if(std::strcmp(name,"Source")==0)si(p,kOfxImageEffectPropTemporalClipAccess,1);}OfxParamSetHandle ps;check(fx->getParamSet(e,&ps),"parameter set");defineControls(ps);return kOfxStatOK;}
+ if(std::strcmp(action,kOfxActionCreateInstance)==0){auto i=std::make_unique<Instance>();check(fx->clipGetHandle(e,"Source",&i->source,nullptr),"source clip");check(fx->clipGetHandle(e,"Output",&i->output,nullptr),"output clip");OfxParamSetHandle ps;check(fx->getParamSet(e,&ps),"parameters");for(auto pair:{std::make_pair("movement",&i->range),{"texture_recovery",&i->detail},{"brightness_tolerance",&i->luma},{"colour_tolerance",&i->chroma},{"motion_tolerance",&i->motion},{"texture_scale",&i->legacy},{"source_frame_rate",&i->cadence}})check(params->paramGetHandle(ps,pair.first,pair.second,nullptr),"parameter handle");check(prop->propSetPointer(properties(e),kOfxPropInstanceData,0,i.get()),"set instance");fcd::log::info("instance_create","instance="+std::to_string(i->sourceIdentity)+" plugin_major="+std::to_string(version));i.release();return kOfxStatOK;}
  if(std::strcmp(action,kOfxImageEffectActionBeginSequenceRender)==0){
   // Diagnostic: the frame range the host announces for this render sequence.
   auto&i=instance(e);double r[2]={std::nan(""),std::nan("")};i.sequenceStatus=prop->propGetDoubleN(in,kOfxImageEffectPropFrameRange,2,r);i.sequenceFirst=r[0];i.sequenceLast=r[1];
@@ -1372,19 +1379,14 @@ idleReaper.deferLocked("destroy_instance");delete &i;prop->propSetPointer(proper
   fcd::log::warn("host_image_unavailable","action="+std::string(action)+" status="+std::to_string(ex.status)+" host_aborted="+(aborted?"1":"0")+" host=\""+hostName()+"\" message="+ex.what());
   if(messages&&!aborted)messages->message(e,kOfxMessageError,"fabiocolor-worker","%s",ex.what());return ex.status;
  }catch(const Error&ex){recordFailure(action,ex.what());fcd::log::error("action_failed","action="+std::string(action)+" status="+std::to_string(ex.status)+" host=\""+hostName()+"\" message="+ex.what());if(messages)messages->message(e,kOfxMessageError,"fabiocolor-worker","%s",ex.what());return ex.status;}catch(const std::bad_alloc&){fcd::log::error("action_failed","action="+std::string(action)+" out of memory");return kOfxStatErrMemory;}catch(const std::exception&ex){recordFailure(action,ex.what());fcd::log::error("action_failed","action="+std::string(action)+" host=\""+hostName()+"\" message="+ex.what());if(messages)messages->message(e,kOfxMessageError,"fabiocolor-worker","%s",ex.what());return kOfxStatFailed;}catch(...){fcd::log::error("action_failed","action="+std::string(action)+" unknown exception");return kOfxStatFailed;}}
-OfxStatus entry(const char*a,const void*h,OfxPropertySetHandle i,OfxPropertySetHandle o){return entryVersion(0,a,h,i,o);}
 OfxStatus sliderEntry(const char*a,const void*h,OfxPropertySetHandle i,OfxPropertySetHandle o){return entryVersion(1,a,h,i,o);}
-void setHost(OfxHost*h){std::lock_guard<std::mutex>lock(moduleLifecycleMutex);versionHosts[0]=h;}
 void setSliderHost(OfxHost*h){std::lock_guard<std::mutex>lock(moduleLifecycleMutex);versionHosts[1]=h;}
-// Some hosts do not preserve major-version bindings for the same ID.
-// Keep the old ID/Choice unchanged and give the slider a distinct durable ID.
-OfxPlugin plugin={kOfxImageEffectPluginApi,1,"com.fabiocolor.deflicker",0,1,setHost,entry};
-OfxPlugin sliderPlugin={kOfxImageEffectPluginApi,1,"com.fabiocolor.deflicker.slider",1,0,setSliderHost,sliderEntry};
+OfxPlugin plugin={kOfxImageEffectPluginApi,1,kPluginIdentifier,1,1,setSliderHost,sliderEntry};
 }
 #ifdef _WIN32
 #define EXPORT __declspec(dllexport)
 #else
 #define EXPORT __attribute__((visibility("default")))
 #endif
-extern "C" EXPORT int OfxGetNumberOfPlugins(){return 2;}
-extern "C" EXPORT OfxPlugin* OfxGetPlugin(int index){return index==0?&plugin:index==1?&sliderPlugin:nullptr;}
+extern "C" EXPORT int OfxGetNumberOfPlugins(){return 1;}
+extern "C" EXPORT OfxPlugin* OfxGetPlugin(int index){return index==0?&plugin:nullptr;}
