@@ -86,6 +86,13 @@ jobs:
         run: |
           python tools/package_cli.py --version "${{ steps.version.outputs.version }}" --output dist \
             --engine-dir build --engine-dir build/FabiocolorDeflicker.ofx.bundle/Contents/Linux-x86-64
+      - name: Build the installer
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            bash installers/mac/build_pkg.sh "${{ steps.version.outputs.version }}" dist
+          else
+            sh installers/linux/build_tarball.sh "${{ steps.version.outputs.version }}" dist
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}
