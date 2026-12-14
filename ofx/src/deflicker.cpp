@@ -851,7 +851,7 @@ bool cudaProbe(){
  if(!bindCudaDriverImports()){cudaWhy="the NVIDIA driver lacks functions the CUDA engine uses";return false;}
 #else
  Dl_info self{};
- if(!dladdr(reinterpret_cast<void*>(&cudaUsable),&self)||!self.dli_fname){cudaWhy="cannot locate the plugin";return false;}
+ if(!dladdr(reinterpret_cast<void*>(&cudaProbe),&self)||!self.dli_fname){cudaWhy="cannot locate the plugin";return false;}
  const auto path=fs::path(self.dli_fname).parent_path()/"libfcd_cuda_engine.so";
  void*engine=dlopen(path.c_str(),RTLD_NOW|RTLD_LOCAL);
  if(!engine){const char*why=dlerror();cudaWhy=std::string("CUDA engine library unavailable: ")+(why?why:path.string());return false;}
