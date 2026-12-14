@@ -1,0 +1,23 @@
+{
+  "repository": "https://github.com/KhronosGroup/OpenCL-Headers",
+  "tag": "v2024.10.24",
+  "license": "Apache-2.0",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "path": "CL/cl.h",
+      "sha256": "3c51949c38bf9bca6dbe919a1f60727bad1ef4a7a321c6d530f7502ddc1fd706"
+    },
+    {
+      "path": "CL/cl_platform.h",
+      "sha256": "be9647d121bfea20cfac9fe2be2e3ac7851a0dd77a141363dcc72f126a1a358c"
+    },
+    {
+      "path": "CL/cl_version.h",
+      "sha256": "1b161f73c0f0b07121314055f75df6c19d6a93e3a0d24202c6f3e2dd1615b2a2"
+    }
+  ]
+}
