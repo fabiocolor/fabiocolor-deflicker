@@ -4,10 +4,13 @@
 
 - New control names, help text and sections. **Flicker:** Movement (Slow,
   Moderate, Fast), Brightness Tolerance, Colour Tolerance, Motion Tolerance.
-  **Texture:** Texture Recovery (0–100 %), Texture Scale (By resolution, By
+  **Texture:** Texture Recovery (0 to 100%), Texture Scale (By resolution, By
   height). Source Frame Rate. The command-line options follow the same names.
 - New plugin identifier `com.fabiocolor.FabiocolorDeflicker`, and one plugin
   instead of two. Projects made with 1.0 need the effect added again.
+- Installers for every OS: a Windows setup program, a macOS package and a
+  Linux install script, each with the command line as an option.
+- Clearer messages when no NVIDIA or OpenCL driver is installed.
 - Same pixels as 1.0 for the same settings.
 
 ## 1.0.0

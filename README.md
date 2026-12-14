@@ -1,93 +1,156 @@
 # Fabiocolor Deflicker
 
-GPU temporal deflicker and detail restoration for film scans, as an OpenFX
-plugin and as a command line.
+[![Version](https://img.shields.io/badge/version-1.1.0-blue?style=flat-square)](https://github.com/fabiocolor/fabiocolor-deflicker/releases)
+[![Licence](https://img.shields.io/badge/licence-MIT-green?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey?style=flat-square)](#install)
 
-Fabiocolor Deflicker removes frame-to-frame brightness and colour flicker. It
-compares each frame with up to five frames either side, aligned with optical
-flow. The detail the temporal filter softens is then restored, so grain and
-texture survive. It does not leave the shot: context never crosses a cut.
+Free, open-source OFX plugin that removes flicker from film scans, for DaVinci
+Resolve, Nuke and other OFX hosts. It also runs from the command line, for
+batch work and AI agents. Built for archives, educators and small restoration
+projects.
 
-- **Plugin:** OpenFX for Windows x64, macOS (Apple silicon) and Linux x86-64.
-  Renders on the GPU inside the host: CUDA on NVIDIA, OpenCL on AMD and Intel,
-  Metal on Apple silicon. No Python, no setup step.
-- **Command line:** `fabiocolor-deflicker render` runs the plugin's own engine on
-  DPX and EXR sequences without a host, for batch work, scripts and AI agents.
-  Its output is bit-identical to the plugin's.
+<!-- DEMO -->
 
-## Download
+Flicker is the brightness and colour pumping between frames that comes from
+uneven exposure, processing or printing. Fabiocolor Deflicker compares each
+frame with up to five frames on either side, lined up with optical flow, and
+evens out brightness and colour where the frames agree. The temporal filter
+also softens grain, so the grain and fine detail of the original frame are
+put back afterwards. Temporal context stops at the edit points the host
+reports, so a shot never borrows frames from the next one.
 
-Get the plugin bundle and the command line for your platform from
-[Releases](../../releases). Check each archive against `SHA256SUMS.txt`.
+Runs on the GPU: Apple Metal, NVIDIA CUDA, and OpenCL for AMD, Intel and
+NVIDIA cards without a usable CUDA driver. The command line runs the same
+engine as the plugin and gives the same pixels.
 
-- Plugin installation: [docs/INSTALL.md](docs/INSTALL.md)
-- Command line: [docs/CLI.md](docs/CLI.md)
-- Tested hosts, platforms and GPUs: [docs/TESTED.md](docs/TESTED.md)
+## What's in it
 
-## Command line in one minute
+One effect, with its controls in two groups:
+
+- **Flicker:** **Movement** (Slow, Moderate or Fast) sets how far the picture
+  moves between frames. **Brightness Tolerance**, **Colour Tolerance** and
+  **Motion Tolerance** set how different a neighbouring frame can be and still
+  be used. Lower them if moving highlights smear, colours bleed or fast
+  movement leaves ghosts.
+- **Texture:** **Texture Recovery** (0 to 100%) puts grain and fine detail
+  back after the flicker is evened out. 0 keeps only the flicker correction.
+  **Texture Scale** sizes the grain by resolution (default) or by picture
+  height, as in earlier versions.
+- **Shot boundaries:** context stops at edit points, trims and cuts, so the
+  effect can be applied to a whole timeline.
+- **Command line:** `fabiocolor-deflicker render` works on DPX and EXR
+  sequences without a host, with the same controls, and writes a JSON summary
+  of every frame.
+- **Diagnostics:** a small log, on by default, records the GPU, the engine and
+  every render, for bug reports.
+
+Full descriptions: [docs/CONTROLS.md](docs/CONTROLS.md).
+
+## Install
+
+The installers are unsigned. I don't pay for an Apple Developer ID or a Windows
+code-signing certificate, so the first time you'll get a warning. Full steps,
+manual installs and uninstalling are in [macOS](docs/INSTALL_MACOS.md),
+[Windows](docs/INSTALL_WINDOWS.md) and [Linux](docs/INSTALL_LINUX.md). Each
+installer also offers the command line.
+
+**macOS (Apple silicon).** Download `FabiocolorDeflicker-<version>-macos.pkg`
+from the [releases page](https://github.com/fabiocolor/fabiocolor-deflicker/releases)
+and open it. macOS will block it the first time:
+
+- macOS 15 and later: System Settings → Privacy & Security → **Open Anyway**.
+- macOS 14 and earlier: right-click the `.pkg` → **Open** → **Open**.
+
+**Windows.** Download and run `FabiocolorDeflicker-Setup-<version>.exe`. When
+SmartScreen appears, click **More info** → **Run anyway**.
+
+**Linux.**
 
 ```sh
-# Whole shot, plugin defaults, output in the input format
+tar -xzf FabiocolorDeflicker-<version>-linux-x86_64.tar.gz
+cd FabiocolorDeflicker-<version>-linux-x86_64
+sudo ./install.sh
+```
+
+Restart your host afterwards. The plugin goes in the standard OFX folder:
+`/Library/OFX/Plugins` (macOS), `C:\Program Files\Common Files\OFX\Plugins`
+(Windows) or `/usr/OFX/Plugins` (Linux).
+
+## Quick start
+
+1. Add **Fabiocolor Deflicker** (under **Fabiocolor**) to the scanned clip,
+   before grading, resizing or retiming:
+   - **DaVinci Resolve:** on a Color page node, as an Edit page effect or in
+     Fusion.
+   - **Nuke:** Tab → "Fabiocolor Deflicker".
+2. Start with the defaults. Raise **Movement** for pans and fast action.
+3. If grain looks too strong, lower **Texture Recovery**.
+4. If something moving leaves a trail, lower the tolerance for it:
+   **Brightness**, **Colour** or **Motion**.
+
+## Command line
+
+The command line needs no host, Python or CUDA toolkit. It is in the installers
+above, and as a standalone archive on the releases page.
+
+```sh
+# A whole shot, plugin defaults, output in the input format
 fabiocolor-deflicker render --input /scans/shot010 --output /renders/shot010
 
-# Frame range, float EXR, a few controls
+# A frame range, float EXR, a few controls
 fabiocolor-deflicker render -i /scans/reel1 -o /renders/r1 --frames 1001-1100 \
-  --output-format exr --motion-range medium --detail 0.75
+  --output-format exr --movement moderate --texture-recovery 75
 
-# Show the plan and the engine it would use; writes nothing
+# Check the plan and the engine first, without writing anything
 fabiocolor-deflicker render -i /scans/reel1 -o /renders/r1 --dry-run
 
-# Every control with its default and range, as JSON (handy for agents)
+# Every control with its default and range, as JSON
 fabiocolor-deflicker controls
 ```
 
-Every run prints a JSON summary: inputs, controls, engine, per-frame timings,
-output hashes and clipping. Existing files are never overwritten, and the input
-folder is never written to.
+Existing files are never overwritten, and nothing is written into the input
+folder. Formats, shot boundaries and the summary are in [docs/CLI.md](docs/CLI.md).
 
-## Controls
+## Limits & notes
 
-| Control | Default | Range |
-|---|---|---|
-| Motion Range | Small | Small / Medium / Large (raise for fast motion) |
-| Detail to Restore | 1 | 0–1 (0 = temporal filtering only) |
-| Luma Threshold | 100 | 0–100 |
-| Chroma Threshold | 100 | 0–100 |
-| Motion Threshold | 100 | 0–100 |
-| Legacy detail | off | on/off (older height-based detail-restoration scale) |
-| Frame rate override | 0 (host) | 0–240 (declares cadence only; frames are not retimed) |
+- There is no CPU fallback. Without a usable GPU the plugin reports an error
+  instead of rendering.
+- Results on OpenCL differ very slightly from CUDA and Metal, by up to about
+  0.0004 on a 0 to 1 scale, because OpenCL uses approximate division on some
+  GPUs.
+- In Nuke, an animated transform before the effect crops neighbouring frames
+  to the current bounding box. Merge the clip over a black Constant first.
+- DustBuster+ clips images to 16-bit integers before the effect.
+- Host-tested in DaVinci Resolve Studio 21 (Windows CUDA and OpenCL, macOS
+  Metal), Nuke 17, Phoenix 2026.3, Nucoda 2025.4 and DustBuster+ 15. See
+  [docs/TESTED.md](docs/TESTED.md) for platforms, GPUs and what is not yet
+  tested.
 
-## Building from source
-
-Requirements: CMake 3.21+, and per platform:
-
-- **Windows:** Visual Studio 2022 and a CUDA toolkit (12.9 keeps Pascal GPUs;
-  13.x drops them).
-- **Linux:** GCC or Clang, and a CUDA toolkit for the CUDA engine.
-- **macOS:** Xcode command-line tools (arm64 only).
+## Build from source
 
 ```sh
-cmake -S ofx -B ofx/build -DCMAKE_BUILD_TYPE=Release
-cmake --build ofx/build --config Release
+cmake -S ofx -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel
 ```
 
-The bundle is `ofx/build/FabiocolorDeflicker.ofx.bundle`. The same build also
-produces the engine libraries the command line loads. To run the command line
-from a checkout, with NumPy and OpenEXR installed:
-
-```sh
-PYTHONPATH=src python -m fabiocolor_deflicker render --input ... --output ...
-```
-
-Release archives come from `tools/build_plugin.py` (the plugin) and
-`tools/package_cli.py` (the command line).
+Windows needs Visual Studio 2022 and a CUDA toolkit (12.9 keeps Pascal GPUs).
+Linux needs a CUDA toolkit for the CUDA engine, and macOS the Xcode
+command-line tools. The same build produces the engine libraries the command
+line loads. Release archives and installers come from `tools/build_plugin.py`,
+`tools/package_cli.py` and the scripts in `installers/`.
 
 ## Support
 
-The plugin writes a size-capped log, on by default. Attach it to a bug report;
-[docs/INSTALL.md](docs/INSTALL.md#diagnostics) says where it is.
+Fabiocolor Deflicker is free and open source. If it saves you time, you can
+support development on [Ko-fi](https://ko-fi.com/fabiocolor). Bug reports, test
+footage and results from other OFX hosts and GPUs are always welcome. Attach
+the plugin log. [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) says where
+it is.
+
+- [GitHub Issues](https://github.com/fabiocolor/fabiocolor-deflicker/issues)
 
 ## Licence
 
-MIT; see [LICENSE](LICENSE). The bundled OpenFX headers and OpenCL headers keep
-their own licences (`ofx/vendor`).
+- **Source code:** MIT ([LICENSE](LICENSE))
+- **OpenFX headers** in `ofx/vendor/openfx`: BSD 3-Clause
+- **OpenCL headers** in `ofx/vendor/opencl-headers`: Apache 2.0

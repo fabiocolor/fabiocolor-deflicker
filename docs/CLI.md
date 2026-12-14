@@ -1,66 +1,54 @@
 # Command line
 
-`fabiocolor-deflicker render` runs Fabiocolor Deflicker without an OFX host. It
-loads the plugin's own GPU engine library, so scripts and AI agents get exactly
-the plugin's pixels: same kernels, same compile options, same arithmetic.
+`fabiocolor-deflicker render` runs Fabiocolor Deflicker on DPX and EXR
+sequences without an OFX host. It loads the plugin's own GPU engine, so a
+script or an AI agent gets exactly the pixels the plugin gives for the same
+frames and controls.
 
 ## Install
 
-Download the archive for your platform from Releases. Verify its SHA-256
-against `SHA256SUMS.txt`, extract it into a user-writable location, and run the
-executable from the extracted folder. Keep `_internal` and `engines` beside it.
+The command line is part of each installer (see the README), and is also
+released on its own. Download the archive for your platform from the
+[releases page](https://github.com/fabiocolor/fabiocolor-deflicker/releases),
+check it against `SHA256SUMS.txt`, extract it into a user-writable folder and
+run the executable from there. Keep `_internal` and `engines` beside it.
 Python, a CUDA toolkit and an OFX host are not needed.
 
-| Package | Runtime requirement |
+| Archive | Needs |
 |---|---|
-| Windows x64 | Current NVIDIA driver (CUDA) or an OpenCL GPU driver, and the Microsoft Visual C++ x64 runtime |
-| macOS arm64 | Apple silicon and Metal |
-| Linux x64 | glibc 2.35 or newer, and an NVIDIA (CUDA) or OpenCL GPU driver |
-
-```powershell
-& .\fabiocolor-deflicker.exe --version
-& .\fabiocolor-deflicker.exe render -i D:\scans\shot010 -o D:\renders\shot010 --output-format exr --dry-run
-```
+| Windows x64 | An NVIDIA driver (CUDA) or an OpenCL GPU driver, and the Microsoft Visual C++ x64 runtime |
+| macOS arm64 | Apple silicon. Clear the quarantine flag first: `xattr -dr com.apple.quarantine <folder>` |
+| Linux x64 | glibc 2.35 or newer, and an NVIDIA driver (CUDA) or an OpenCL GPU driver |
 
 ```sh
-./fabiocolor-deflicker --version
-./fabiocolor-deflicker render -i /scans/shot010 -o /renders/shot010 --output-format exr --dry-run
+fabiocolor-deflicker --version
+fabiocolor-deflicker render -i /scans/shot010 -o /renders/shot010 --output-format exr --dry-run
 ```
 
-On macOS, clear the download quarantine first (the archive is not notarized):
-`xattr -dr com.apple.quarantine <extracted folder>`.
-
-Drop `--dry-run` to render. Each archive includes `manifest.json` with the
-source commit, dependency versions and engine hashes.
+Each archive has a `manifest.json` with the source commit, dependency versions
+and engine hashes.
 
 ## How a frame is rendered
 
-The command does what the plugin does around the engine:
-
-- **Temporal window:** the target frame and up to 5 frames either side
-  (`lo = max(shot_first, t-5)`, `hi = min(shot_last, t+5)`), never crossing a
-  shot boundary. Only the target frame is written.
-- **Shot boundaries:** in a host, the plugin uses the edit points the host
-  reports. Here the shot is the whole sequence on disk unless you set
-  `--shot-range FIRST-LAST`; `--cut N` starts a new shot at frame N.
-- **Pixels:** frames are passed as top-down float32 RGB, as the plugin passes
-  host images. Alpha, if present, is copied from the target frame. Non-finite
-  input RGB is refused.
-- **Engine choice:** `--backend auto` picks CUDA where the library loads and a
-  CUDA device is usable, otherwise OpenCL (Windows/Linux); Metal on macOS.
-- **Frame reuse:** the engine reuses frames and flow fields between consecutive
-  targets, as inside the plugin. Output does not depend on it.
+- **Temporal window:** the target frame and up to five frames on either side,
+  never across a shot boundary. Only the target frame is written.
+- **Shot boundaries:** in a host the plugin uses the host's edit points. Here
+  the shot is the whole sequence on disk, unless `--shot-range FIRST-LAST`
+  sets it. `--cut N` starts a new shot at frame N and can be repeated.
+- **Pixels:** frames go to the engine as float RGB, as the plugin passes host
+  images. Alpha, if present, is copied from the target frame. Frames with
+  infinite or NaN values are refused.
+- **Engine:** `--backend auto` picks CUDA where an NVIDIA driver and GPU are
+  usable, otherwise OpenCL (Windows and Linux), and Metal on macOS.
 
 ## Usage
 
 ```sh
-# Whole sequence (DPX or EXR folder), plugin defaults, output in the input format
+# A whole sequence (DPX or EXR folder), plugin defaults, output in the input format
 fabiocolor-deflicker render --input /scans/reel1_shot010 --output /renders/shot010
 
-# Frame range of a longer sequence, float EXR out, several controls
-fabiocolor-deflicker render -i /scans/reel1 -o /renders/r1_1001_1100 \
-  --frames 1001-1100 --output-format exr \
-  --motion-range medium --detail 0.75 --legacy-detail --luma 60 --chroma 80 --motion 40
+# A frame range of a longer sequence, float EXR, several controls
+fabiocolor-deflicker render -i /scans/reel1 -o /renders/r1_1001_1100   --frames 1001-1100 --output-format exr   --movement moderate --texture-recovery 75 --brightness-tolerance 60 --motion-tolerance 40
 
 # One frame; its numbered neighbours on disk give the temporal context
 fabiocolor-deflicker render -i /scans/reel1/reel1.0001050.dpx -o /renders/check_1050
@@ -68,50 +56,48 @@ fabiocolor-deflicker render -i /scans/reel1/reel1.0001050.dpx -o /renders/check_
 # Shot boundaries: context never crosses 1040 or the cut at 1072
 fabiocolor-deflicker render -i /scans/reel1 -o /renders/r1 --shot-range 1040-1120 --cut 1072
 
-# Validate and print the plan (windows, output files, engine library); writes nothing
+# Check inputs, windows, output files and the engine; nothing is written
 fabiocolor-deflicker render -i /scans/reel1 -o /renders/r1 --frames 1001-1010 --dry-run
 
-# The controls, with the plugin's names, labels, defaults and ranges, as JSON
+# Every control with its name, label, default and range, as JSON
 fabiocolor-deflicker controls
 ```
 
-`--input` takes a folder holding one numbered sequence, one frame file (its
-numbered siblings with the same prefix, padding and extension give the context),
-or a pattern such as `reel1.#######.dpx` or `reel1.%07d.dpx`. `--frames` takes
-lists and ranges (`1001-1010,1020`). Its default is the frame given as
-`--input`, otherwise every frame in the shot range.
+`--input` takes a folder with one numbered sequence, one frame file (its
+numbered neighbours with the same prefix, padding and extension give the
+context), or a pattern such as `reel1.#######.dpx` or `reel1.%07d.dpx`.
+`--frames` takes lists and ranges (`1001-1010,1020`). Without it, the frame
+given as `--input` is rendered, or every frame in the shot range.
 
 ### Controls
 
-| Plugin parameter | Label | CLI | Default | Range |
-|---|---|---|---|---|
-| `motion_range` | Motion Range | `--motion-range small\|medium\|large` | small | Small / Medium / Large |
-| `detail` | Detail to Restore | `--detail` | 1 | 0–1 (0 = temporal filtering only) |
-| `legacy_detail` | Legacy detail | `--legacy-detail` | off | on/off |
-| `luma` | Luma Threshold | `--luma` | 100 | 0–100 |
-| `chroma` | Chroma Threshold | `--chroma` | 100 | 0–100 |
-| `motion` | Motion Threshold | `--motion` | 100 | 0–100 |
-| `frame_rate_override` | Frame rate override (0 = host) | `--frame-rate-override` | 0 | 0–240 |
+The same controls as the plugin, with the same defaults and ranges.
+[CONTROLS.md](CONTROLS.md) explains each one.
 
-The plugin's own parameter names (`--motion_range`, `--legacy_detail`,
-`--frame_rate_override`) are accepted as aliases. The legacy Choice plugin
-(`com.fabiocolor.deflicker`) offers Detail 0.5 / 0.75 / 1.0, which are the same
-values on `--detail`. The frame-rate override only declares cadence; the engine
-does not use it, so it is recorded in the summary but does not change pixels.
-The plugin has **no automatic or analysis modes**: every control is a fixed
-value. Values outside a range are rejected (exit 2).
+| Plugin control | Option | Default | Range |
+|---|---|---|---|
+| Movement | `--movement` | slow | slow, moderate, fast |
+| Brightness Tolerance | `--brightness-tolerance` | 100 | 0 to 100 |
+| Colour Tolerance | `--colour-tolerance` (or `--color-tolerance`) | 100 | 0 to 100 |
+| Motion Tolerance | `--motion-tolerance` | 100 | 0 to 100 |
+| Texture Recovery | `--texture-recovery` (or `--texture`) | 100 | 0 to 100 (%) |
+| Texture Scale | `--texture-scale` | resolution | resolution, height |
+| Source Frame Rate | `--source-frame-rate` | 0 | 0 to 240 |
+
+Source Frame Rate only records the cadence and does not change pixels. Values
+outside a range are refused (exit 2).
 
 ### Formats
 
 | | Read | Write |
 |---|---|---|
-| DPX | RGB/RGBA, 8-bit, 10-bit filled (method A or B), 12-bit filled, 16-bit; either byte order | 10-bit filled method A or 16-bit, same byte order and header as the input frame (timecode, film and user data kept) |
+| DPX | RGB/RGBA, 8-bit, 10-bit filled (method A or B), 12-bit filled, 16-bit, either byte order | 10-bit filled method A or 16-bit, same byte order and header as the input frame (timecode, film and user data kept) |
 | EXR | single-part, R G B (+A), HALF or FLOAT, data window = display window | R G B (+A) FLOAT (default) or HALF, ZIP/PIZ/none, input header attributes kept |
 
-DPX code values are normalized by the largest code of their bit depth
+DPX code values are normalised by the largest code of their bit depth
 (`code / 1023` for 10-bit). No transfer, log/lin, gamma or primaries conversion is
-applied in either direction; that matches what the plugin receives from a host
-that delivers DPX codes as 0–1 floats. Output defaults to the input format
+applied in either direction, the same as a host that
+delivers DPX codes as floats from 0 to 1. Output defaults to the input format
 (`--output-format same`). EXR FLOAT output keeps every engine value. The
 deflicker gain can move values slightly below 0 or above 1. DPX output clips
 those values and reports them in the summary (`clipped_low`, `clipped_high`,
@@ -156,7 +142,7 @@ and errors go to stderr (`--quiet` hides progress). Schema
   read, per-stage seconds, output SHA-256, and `stats` (input/output mean RGB,
   output min/max, mean/max/RMS absolute change, clipped samples, clipping and
   rounding error)
-- `errors[]`, `warnings[]`; `plan[]` in a dry run
+- `errors[]` and `warnings[]`, and `plan[]` in a dry run
 
 | Exit | Meaning |
 |---|---|
