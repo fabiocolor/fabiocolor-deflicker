@@ -1,0 +1,7 @@
+#!/bin/bash
+# Link the command line into /usr/local/bin. $3 = target volume.
+set -euo pipefail
+VOLUME="${3:-/}"; VOLUME="${VOLUME%/}"
+mkdir -p "$VOLUME/usr/local/bin"
+ln -sfn /usr/local/fabiocolor-deflicker/fabiocolor-deflicker "$VOLUME/usr/local/bin/fabiocolor-deflicker"
+xattr -dr com.apple.quarantine "$VOLUME/usr/local/fabiocolor-deflicker" 2>/dev/null || true

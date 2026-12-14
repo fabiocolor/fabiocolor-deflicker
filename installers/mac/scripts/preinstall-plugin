@@ -1,0 +1,5 @@
+#!/bin/bash
+# Replace any earlier Fabiocolor Deflicker bundle. $3 = target volume.
+set -euo pipefail
+VOLUME="${3:-/}"; VOLUME="${VOLUME%/}"
+rm -rf "$VOLUME/Library/OFX/Plugins/FabiocolorDeflicker.ofx.bundle"

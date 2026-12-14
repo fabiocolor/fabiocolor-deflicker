@@ -174,6 +174,14 @@ def cuda_device_name():
         return None
 
 
+def _nvidia_driver_present():
+    try:
+        ctypes.WinDLL('nvcuda.dll') if sys.platform == 'win32' else ctypes.CDLL('libcuda.so.1')
+        return True
+    except OSError:
+        return False
+
+
 def open_engine(requested='auto', explicit_library=None):
     """Mirrors the plugin's CPU-image engine choice: CUDA where usable, else
     OpenCL (Windows/Linux); Metal on macOS. Returns (engine, selection dict)."""
@@ -194,10 +202,18 @@ def open_engine(requested='auto', explicit_library=None):
             attempts.append({'backend': backend, 'error': f'no {_names(backend)[0]} found (searched --engine-library, '
                                                           f'FABIOCOLOR_DEFLICKER_{backend.upper()}_ENGINE, FABIOCOLOR_DEFLICKER_ENGINE_DIR, ofx/build)'})
             continue
+        if backend == 'cuda' and not _nvidia_driver_present():
+            # Loading the engine would fail with a packager message that hides the real cause.
+            attempts.append({'backend': backend, 'library': str(path),
+                             'error': 'no NVIDIA driver (nvcuda.dll / libcuda.so.1 not found)'})
+            continue
         try:
             engine = Engine(backend, path)
         except (OSError, EngineError) as exc:
-            attempts.append({'backend': backend, 'library': str(path), 'error': str(exc)})
+            error = str(exc)
+            if backend == 'opencl' and 'error -1001' in error:
+                error += ' (no OpenCL driver is installed for this GPU)'
+            attempts.append({'backend': backend, 'library': str(path), 'error': error})
             continue
         selection = {'requested': requested, 'selected': backend, 'library': str(path),
                      'library_sha256': sha256(path), 'engine_identity': engine.identity,

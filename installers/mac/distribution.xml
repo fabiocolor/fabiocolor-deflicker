@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="1">
+    <title>Fabiocolor Deflicker</title>
+    <organization>com.fabiocolor</organization>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <options customize="allow" require-scripts="true" hostArchitectures="arm64"/>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <choices-outline>
+        <line choice="plugin"/>
+        <line choice="cli"/>
+    </choices-outline>
+    <choice id="plugin" visible="true" enabled="false" selected="true" title="OFX effect" description="Fabiocolor Deflicker for DaVinci Resolve, Nuke and other OFX hosts, in /Library/OFX/Plugins.">
+        <pkg-ref id="com.fabiocolor.FabiocolorDeflicker"/>
+    </choice>
+    <choice id="cli" visible="true" selected="true" title="Command line" description="The fabiocolor-deflicker command, in /usr/local/fabiocolor-deflicker with a link in /usr/local/bin.">
+        <pkg-ref id="com.fabiocolor.FabiocolorDeflicker.cli"/>
+    </choice>
+    <pkg-ref id="com.fabiocolor.FabiocolorDeflicker" version="1.1.0" onConclusion="none">FabiocolorDeflicker-plugin.pkg</pkg-ref>
+    <pkg-ref id="com.fabiocolor.FabiocolorDeflicker.cli" version="1.1.0" onConclusion="none">FabiocolorDeflicker-cli.pkg</pkg-ref>
+</installer-gui-script>
