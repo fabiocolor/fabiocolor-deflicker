@@ -174,6 +174,12 @@ def cuda_device_name():
         return None
 
 
+def _device_from_identity(identity):
+    """OpenCL identities end in device name, driver version and OpenCL version."""
+    parts = (identity or '').split(':')
+    return parts[-3] if identity and identity.startswith('fcd-opencl-engine') and len(parts) >= 5 else None
+
+
 def _nvidia_driver_present():
     try:
         ctypes.WinDLL('nvcuda.dll') if sys.platform == 'win32' else ctypes.CDLL('libcuda.so.1')
@@ -217,7 +223,7 @@ def open_engine(requested='auto', explicit_library=None):
             continue
         selection = {'requested': requested, 'selected': backend, 'library': str(path),
                      'library_sha256': sha256(path), 'engine_identity': engine.identity,
-                     'device': cuda_device_name() if backend == 'cuda' else None,
+                     'device': cuda_device_name() if backend == 'cuda' else _device_from_identity(engine.identity),
                      'skipped': attempts}
         return engine, selection
     raise EngineError('no usable engine: ' + '; '.join(f"{a['backend']}: {a['error']}" for a in attempts))
