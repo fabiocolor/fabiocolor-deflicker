@@ -1323,7 +1323,10 @@ return workerCleanupFailed?kOfxStatFailed:kOfxStatOK;}
  if(std::strcmp(action,kOfxActionDescribe)==0){auto p=properties(e);
 #ifdef FCD_WITH_METAL_ENGINE
  // Host Metal buffers go straight to the in-process engine (no CPU readback).
- if(env("FABIOCOLOR_DEFLICKER_ENGINE")!="worker")ss(p,"OfxImageEffectPropMetalRenderSupported","true");
+ // Only hosts whose Metal images were tested get this route: another host's
+ // Metal support may pass images the engine cannot use, so it gets CPU images.
+ const bool hostMetal=hostName()=="DaVinciResolve"||env("FABIOCOLOR_DEFLICKER_HOST_METAL")=="1";
+ if(env("FABIOCOLOR_DEFLICKER_ENGINE")!="worker"&&env("FABIOCOLOR_DEFLICKER_HOST_METAL")!="0"&&hostMetal)ss(p,"OfxImageEffectPropMetalRenderSupported","true");
 #endif
 #ifdef FCD_WITH_CUDA_ENGINE
  // Host CUDA buffers go straight to the in-process engine; hosts
@@ -1378,7 +1381,9 @@ idleReaper.deferLocked("destroy_instance");delete &i;prop->propSetPointer(proper
   recordFailure(action,ex.what());const bool aborted=std::strcmp(action,kOfxImageEffectActionRender)==0&&fx->abort(e);
   fcd::log::warn("host_image_unavailable","action="+std::string(action)+" status="+std::to_string(ex.status)+" host_aborted="+(aborted?"1":"0")+" host=\""+hostName()+"\" message="+ex.what());
   if(messages&&!aborted)messages->message(e,kOfxMessageError,"fabiocolor-worker","%s",ex.what());return ex.status;
- }catch(const Error&ex){recordFailure(action,ex.what());fcd::log::error("action_failed","action="+std::string(action)+" status="+std::to_string(ex.status)+" host=\""+hostName()+"\" message="+ex.what());if(messages)messages->message(e,kOfxMessageError,"fabiocolor-worker","%s",ex.what());return ex.status;}catch(const std::bad_alloc&){fcd::log::error("action_failed","action="+std::string(action)+" out of memory");return kOfxStatErrMemory;}catch(const std::exception&ex){recordFailure(action,ex.what());fcd::log::error("action_failed","action="+std::string(action)+" host=\""+hostName()+"\" message="+ex.what());if(messages)messages->message(e,kOfxMessageError,"fabiocolor-worker","%s",ex.what());return kOfxStatFailed;}catch(...){fcd::log::error("action_failed","action="+std::string(action)+" unknown exception");return kOfxStatFailed;}}
+ }catch(const Error&ex){
+  if(std::strcmp(action,kOfxImageEffectActionRender)==0&&fx->abort(e)){fcd::log::info("render_aborted",std::string("by host: ")+ex.what());return ex.status;}
+  recordFailure(action,ex.what());fcd::log::error("action_failed","action="+std::string(action)+" status="+std::to_string(ex.status)+" host=\""+hostName()+"\" message="+ex.what());if(messages)messages->message(e,kOfxMessageError,"fabiocolor-worker","%s",ex.what());return ex.status;}catch(const std::bad_alloc&){fcd::log::error("action_failed","action="+std::string(action)+" out of memory");return kOfxStatErrMemory;}catch(const std::exception&ex){recordFailure(action,ex.what());fcd::log::error("action_failed","action="+std::string(action)+" host=\""+hostName()+"\" message="+ex.what());if(messages)messages->message(e,kOfxMessageError,"fabiocolor-worker","%s",ex.what());return kOfxStatFailed;}catch(...){fcd::log::error("action_failed","action="+std::string(action)+" unknown exception");return kOfxStatFailed;}}
 OfxStatus sliderEntry(const char*a,const void*h,OfxPropertySetHandle i,OfxPropertySetHandle o){return entryVersion(1,a,h,i,o);}
 void setSliderHost(OfxHost*h){std::lock_guard<std::mutex>lock(moduleLifecycleMutex);versionHosts[1]=h;}
 OfxPlugin plugin={kOfxImageEffectPluginApi,1,kPluginIdentifier,1,1,setSliderHost,sliderEntry};
