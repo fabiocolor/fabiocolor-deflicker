@@ -5,14 +5,17 @@
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey?style=flat-square)](#install)
 
 Free, open-source OFX plugin that removes flicker from film scans, for DaVinci
-Resolve, Nuke and other OFX hosts. It also runs from the command line, for
-batch work and AI agents. Built for archives, educators and small restoration
-projects.
+Resolve, Nuke, Phoenix, DustBuster+, Natron and other OFX hosts. It also runs
+from the command line, for batch work and AI agents. Built for archives,
+educators and small restoration projects.
 
-![Fabiocolor Deflicker 1.1: original and deflickered, side by side](assets/documentation/demo-1.1.gif)
+![Fabiocolor Deflicker 1.1: multi-host side-by-side demo](assets/documentation/demo-1.1.gif)
 
-[Full-quality MP4 (1080p, 31 s)](assets/documentation/demo-1.1.mp4). *Emigrants
-Landing at Ellis Island* (1903), Library of Congress, Paper Print Collection.
+[Full-quality MP4 (1080p, 37 s)](assets/documentation/demo-1.1.mp4) — captured
+in Nuke 17.1 (macOS Metal), Phoenix Finish 2025.4, DustBuster+ 15 and
+Natron 2.5 (Windows CUDA), plus the command line. Footage: *Breathless* (1983)
+and *Point Blank* (1967) trailers, Fabio Bedoya collection; *Emigrants Landing
+at Ellis Island* (1903), Library of Congress, Paper Print Collection.
 
 Flicker is the brightness and colour pumping between frames that comes from
 uneven exposure, processing or printing. Fabiocolor Deflicker compares each
@@ -64,8 +67,15 @@ and open it. macOS will block it the first time:
 - macOS 15 and later: System Settings → Privacy & Security → **Open Anyway**.
 - macOS 14 and earlier: right-click the `.pkg` → **Open** → **Open**.
 
-**Windows.** Download and run `FabiocolorDeflicker-Setup-<version>.exe`. When
-SmartScreen appears, click **More info** → **Run anyway**.
+**Windows.** Install with winget:
+
+```sh
+winget install FabioColor.FabiocolorDeflicker
+```
+
+Or download and run `FabiocolorDeflicker-Setup-<version>.exe` from the
+[releases page](https://github.com/fabiocolor/fabiocolor-deflicker/releases).
+When SmartScreen appears, click **More info** → **Run anyway**.
 
 **Linux.**
 
@@ -85,7 +95,12 @@ Restart your host afterwards. The plugin goes in the standard OFX folder:
    before grading, resizing or retiming:
    - **DaVinci Resolve:** on a Color page node, as an Edit page effect or in
      Fusion.
-   - **Nuke:** Tab → "Fabiocolor Deflicker".
+   - **Nuke & Natron:** Tab → "Fabiocolor Deflicker".
+   - **Phoenix & Nucoda:** add **Fabiocolor Deflicker** as a clip or layer
+     OFX effect.
+   - **DustBuster+:** whitelist `FabiocolorDeflicker` / `com.fabiocolor.FabiocolorDeflicker`
+     in `OFXPluginWhitelist.txt` (see [docs/INSTALL_WINDOWS.md](docs/INSTALL_WINDOWS.md)),
+     then add it to a Filter Track.
 2. Start with the defaults. Raise **Movement** for pans and fast action.
 3. If grain looks too strong, lower **Texture Recovery**.
 4. If something moving leaves a trail, lower the tolerance for it:
@@ -125,7 +140,8 @@ folder. Formats, shot boundaries and the summary are in [docs/CLI.md](docs/CLI.m
   to the current bounding box. Merge the clip over a black Constant first.
 - DustBuster+ clips images to 16-bit integers before the effect.
 - Host-tested in DaVinci Resolve Studio 21 (Windows CUDA and OpenCL, macOS
-  Metal), Nuke 17, Phoenix 2026.3, Nucoda 2025.4 and DustBuster+ 15. See
+  Metal), Nuke 17 (Windows and macOS), Phoenix 2025.4 and 2026.3, Nucoda
+  2025.4, DustBuster+ 15 and Natron 2.5 / 2.6. See
   [docs/TESTED.md](docs/TESTED.md) for platforms, GPUs and what is not yet
   tested.
 
