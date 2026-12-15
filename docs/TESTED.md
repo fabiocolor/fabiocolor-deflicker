@@ -28,17 +28,18 @@ NVIDIA cards, and differs from CUDA by up to about 0.0004.
 | DaVinci Resolve Studio 21.1 | Windows, NVIDIA RTX 4500 Ada | 1.1.0 at HD and 2K |
 | DaVinci Resolve 21.1 | macOS, Apple M5 Pro | 1.1.0 at HD and 2K, Fusion, Color and Edit pages, SD to UHD |
 | DaVinci Resolve Studio 21.1 | Windows, AMD | Renders in every scenario through OpenCL |
-| Nuke Indie 17.0, 17.1 | Windows and macOS | Grades, reformats, chained instances, bounding boxes smaller than the frame |
-| Phoenix 2026.3 | Windows, NVIDIA | Scene-cut reels, trimmed and 3-frame shots. Context stops at each cut |
+| Nuke Indie 17.0, 17.1 | Windows and macOS | 1.1.0 live Metal and CUDA renders, grades, reformats, chained instances, bounding boxes smaller than the frame |
+| Phoenix Finish 2025.4, 2026.3 | Windows, NVIDIA | 1.1.0 live timeline renders, scene-cut reels, trimmed and 3-frame shots. Context stops at each cut |
 | Nucoda 2025.4 | Windows, NVIDIA | Full renders, trims and retimes |
-| DustBuster+ 15.0 | Windows, NVIDIA | Full-frame and region-of-interest renders |
+| DustBuster+ 15.0 | Windows, NVIDIA | 1.1.0 full-frame and region-of-interest renders (requires `OFXPluginWhitelist.txt` entry) |
+| Natron 2.5, 2.6 | Windows (NVIDIA) and macOS (Apple silicon) | 1.1.0 full renders, bit-identical to the command line |
 
 ## Other GPUs
 
 | GPU | Engine | Result |
 |---|---|---|
 | NVIDIA RTX 5090 (Blackwell) | CUDA | Renders in Resolve |
-| NVIDIA Quadro P5000 (Pascal) | CUDA (CUDA 12.9 build) | Renders in Resolve |
+| NVIDIA Quadro P5000 (Pascal) | CUDA (CUDA 12.9 build) | Renders in Resolve, Phoenix 2025.4 and DustBuster+ 15 |
 | AMD RX 5700 XT (RDNA 1) | OpenCL | Renders in every Resolve scenario |
 | AMD RX 580 (GCN 4) | OpenCL | Renders outside a host, about 58 ms per HD frame in the engine |
 

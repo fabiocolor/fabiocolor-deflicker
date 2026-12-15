@@ -48,7 +48,9 @@ and engine hashes.
 fabiocolor-deflicker render --input /scans/reel1_shot010 --output /renders/shot010
 
 # A frame range of a longer sequence, float EXR, several controls
-fabiocolor-deflicker render -i /scans/reel1 -o /renders/r1_1001_1100   --frames 1001-1100 --output-format exr   --movement moderate --texture-recovery 75 --brightness-tolerance 60 --motion-tolerance 40
+fabiocolor-deflicker render -i /scans/reel1 -o /renders/r1_1001_1100 \
+  --frames 1001-1100 --output-format exr \
+  --movement moderate --texture-recovery 75 --brightness-tolerance 60 --motion-tolerance 40
 
 # One frame; its numbered neighbours on disk give the temporal context
 fabiocolor-deflicker render -i /scans/reel1/reel1.0001050.dpx -o /renders/check_1050

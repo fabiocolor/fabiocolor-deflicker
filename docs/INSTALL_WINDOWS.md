@@ -9,6 +9,15 @@ Windows 10 or 11, 64-bit, with one of:
 The plugin picks the engine itself. The Microsoft Visual C++ x64 runtime is
 needed. DaVinci Resolve, Nuke and Phoenix install it.
 
+## winget
+
+```sh
+winget install FabioColor.FabiocolorDeflicker
+```
+
+This runs the setup program below and installs both the OFX effect and the
+command line.
+
 ## Installer
 
 1. Close your OFX host.
@@ -20,7 +29,15 @@ needed. DaVinci Resolve, Nuke and Phoenix install it.
    goes to `C:\Program Files\Fabiocolor Deflicker\cli` and is added to the PATH.
 4. Start your host. The effect is **Fabiocolor Deflicker**, under **Fabiocolor**.
 
-To uninstall, use **Settings → Apps → Installed apps → Fabiocolor Deflicker**.
+To uninstall, use **Settings → Apps → Installed apps → Fabiocolor Deflicker**
+(or `winget uninstall FabioColor.FabiocolorDeflicker`).
+
+## DustBuster+ allowlist
+
+DIAMANT-Film DustBuster+ only loads OFX plugins listed in
+`C:\Diamant\bin64\config\OFXPluginWhitelist.txt`. Add `FabiocolorDeflicker`
+under `[bundles]` and `com.fabiocolor.FabiocolorDeflicker` under `[plugins]`,
+then restart DustBuster+.
 
 ## Manual install
 

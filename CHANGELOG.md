@@ -8,8 +8,11 @@
   height). Source Frame Rate. The command-line options follow the same names.
 - New plugin identifier `com.fabiocolor.FabiocolorDeflicker`, and one plugin
   instead of two. Projects made with 1.0 need the effect added again.
-- Installers for every OS: a Windows setup program, a macOS package and a
-  Linux install script, each with the command line as an option.
+- Installers for every OS: a Windows setup program (and winget package), a
+  macOS package and a Linux install script, each with the command line as an
+  option.
+- Fix macOS host-Metal negotiation for non-Resolve hosts such as Natron 2.6,
+  and log host-cancelled renders at info level rather than as errors.
 - Clearer messages when no NVIDIA or OpenCL driver is installed.
 - Same pixels as 1.0 for the same settings.
 
