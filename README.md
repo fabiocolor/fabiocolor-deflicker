@@ -160,11 +160,14 @@ line loads. Release archives and installers come from `tools/build_plugin.py`,
 
 ## Support
 
-Fabiocolor Deflicker is free and open source. If it saves you time, you can
-support development on [Ko-fi](https://ko-fi.com/fabiocolor). Bug reports, test
-footage and results from other OFX hosts and GPUs are always welcome. Attach
-the plugin log. [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) says where
-it is.
+Fabiocolor Deflicker is free and open source. Developing it is not free,
+though: inference, AI subscriptions and compute all cost money. If it is
+useful to you, you can support the work on
+[Ko-fi](https://ko-fi.com/fabiocolor) or
+[PayPal](https://paypal.me/fabiocolor). Any help is welcome, and thank you.
+Bug reports, test footage and results from other OFX hosts and GPUs are
+always welcome. Attach the plugin log.
+[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) says where it is.
 
 - [GitHub Issues](https://github.com/fabiocolor/fabiocolor-deflicker/issues)
 
