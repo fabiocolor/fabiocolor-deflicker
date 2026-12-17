@@ -6,14 +6,14 @@ Media and post copy for the 1.1 release.
 
 | File | Format | Use |
 |---|---|---|
-| [../../documentation/demo-1.1.mp4](../../documentation/demo-1.1.mp4) | 16:9, 1920×1080, 24 fps, 36.79 s, H.264, no audio | LinkedIn, YouTube, X |
-| [fabiocolor-deflicker-1.1-9x16.mp4](fabiocolor-deflicker-1.1-9x16.mp4) | 9:16, 1080×1920, 24 fps, 34.63 s, H.264, no audio | Instagram Reels, YouTube Shorts |
+| [../../documentation/demo-1.1.mp4](../../documentation/demo-1.1.mp4) | 16:9, 1920×1080, 24 fps, 29.21 s, H.264, no audio | LinkedIn, YouTube, X |
+| [fabiocolor-deflicker-1.1-9x16.mp4](fabiocolor-deflicker-1.1-9x16.mp4) | 9:16, 1080×1920, 24 fps, 27.67 s, H.264, no audio | Instagram Reels, YouTube Shorts |
 | [cover-16x9.jpg](cover-16x9.jpg) | 1920×1080 still from the 16:9 video | LinkedIn and YouTube thumbnail |
 | [cover-9x16.jpg](cover-9x16.jpg) | 1080×1920 still from the 9:16 video | Reel and Short cover |
 
 Both videos fade in from black, so the covers are frames taken from the videos themselves.
 
-Footage: *Breathless* (1983) and *Point Blank* (1967) trailers, Fabio Bedoya collection; *Emigrants Landing at Ellis Island* (1903), Library of Congress, Paper Print Collection. Captured in Nuke 17.1 (macOS Metal), Phoenix Finish 2025.4, DustBuster+ 15 and Natron 2.5 (Windows CUDA), plus the command line.
+Footage: *Breathless* (1983) and *Point Blank* (1967) trailers, Fabio Bedoya collection; *Emigrants Landing at Ellis Island* (1903), Library of Congress, Paper Print Collection. Captured in Nuke 17.1 (macOS Metal), Phoenix Finish 2025.4 and DustBuster+ 15 (Windows CUDA).
 
 ## Instagram Reel (9:16)
 
@@ -66,7 +66,7 @@ Fabiocolor Deflicker is a free, open-source OFX plugin that removes flicker from
 
 It compares each frame with up to five frames on either side, lined up with optical flow, and evens out brightness and colour where the frames agree. The temporal filter also softens grain, so Texture Recovery puts the grain and fine detail of the original frame back afterwards. Context stops at edit points, so a shot never borrows frames from the next one.
 
-In this video it runs in Nuke 17.1 on macOS (Metal), Phoenix Finish 2025.4, DustBuster+ 15 and Natron 2.5 on Windows (CUDA), and from the command line.
+In this video it runs in Nuke 17.1 on macOS (Metal), and in Phoenix Finish 2025.4 and DustBuster+ 15 on Windows (CUDA).
 
 New in 1.1: renamed controls in two groups (Flicker and Texture), and installers for macOS, Windows and Linux with the command line as an option. Same pixels as 1.0 for the same settings.
 
