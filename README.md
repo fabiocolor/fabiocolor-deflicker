@@ -11,9 +11,9 @@ educators and small restoration projects.
 
 ![Fabiocolor Deflicker 1.1: multi-host side-by-side demo](assets/documentation/demo-1.1.gif)
 
-[Full-quality MP4 (1080p, 37 s)](assets/documentation/demo-1.1.mp4) — captured
-in Nuke 17.1 (macOS Metal), Phoenix Finish 2025.4, DustBuster+ 15 and
-Natron 2.5 (Windows CUDA), plus the command line. Footage: *Breathless* (1983)
+[Full-quality MP4 (1080p, 29 s)](assets/documentation/demo-1.1.mp4) — captured
+in Nuke 17.1 (macOS Metal), Phoenix Finish 2025.4 and DustBuster+ 15
+(Windows CUDA). Footage: *Breathless* (1983)
 and *Point Blank* (1967) trailers, Fabio Bedoya collection; *Emigrants Landing
 at Ellis Island* (1903), Library of Congress, Paper Print Collection.
 
