@@ -26,7 +26,7 @@ It's a free, open-source plugin that removes flicker from film scans. It compare
 
 It works in DaVinci Resolve, Nuke, Phoenix, DustBuster+ and Natron, on macOS, Windows and Linux, and from the command line for batch work.
 
-It needs a GPU, and you still need to check every shot. If something moving leaves a trail, lower the tolerance for it.
+Fast movement can still leave a ghost, so check every shot.
 
 Made for archives, educators and small restoration projects. Link in bio.
 
@@ -70,7 +70,7 @@ In this video it runs in Nuke 17.1 on macOS (Metal), Phoenix Finish 2025.4, Dust
 
 New in 1.1: renamed controls in two groups (Flicker and Texture), and installers for macOS, Windows and Linux with the command line as an option. Same pixels as 1.0 for the same settings.
 
-Limits: it needs a GPU (Metal, CUDA or OpenCL), there is no CPU fallback. The installers are unsigned, so your system will warn you the first time.
+Fast movement can still leave a ghost, so check every shot.
 
 Download and docs: https://github.com/fabiocolor/fabiocolor-deflicker
 Release notes: https://github.com/fabiocolor/fabiocolor-deflicker/releases/tag/v1.1.0
@@ -91,7 +91,7 @@ It compares each frame with up to five frames on either side, lined up with opti
 
 In 1.1 the controls are simpler, and there are installers for macOS, Windows and Linux. It also runs from the command line, with the same engine and the same pixels as the plugin, for batch work on DPX and EXR.
 
-To be honest about the limits: it needs a GPU, there is no CPU fallback. If a moving highlight smears or fast movement leaves a ghost, you need to lower the tolerance for it. So you still need to check every shot.
+To be honest about the limits: fast movement can still leave a ghost, so check every shot.
 
 It's made for archives, educators and small restoration projects. If you try it and something doesn't work, just open an issue on GitHub.
 
