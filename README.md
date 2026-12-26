@@ -158,6 +158,8 @@ command-line tools. The same build produces the engine libraries the command
 line loads. Release archives and installers come from `tools/build_plugin.py`,
 `tools/package_cli.py` and the scripts in `installers/`.
 
+See all five [free film restoration tools](https://fabiocolor.github.io/experimental-film-restoration-ml/tools/), and which one to use for which problem.
+
 ## Support
 
 Fabiocolor Deflicker is free and open source. Developing it is not free,
