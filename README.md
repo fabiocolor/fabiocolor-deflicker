@@ -139,11 +139,12 @@ folder. Formats, shot boundaries and the summary are in [docs/CLI.md](docs/CLI.m
 - In Nuke, an animated transform before the effect crops neighbouring frames
   to the current bounding box. Merge the clip over a black Constant first.
 - DustBuster+ clips images to 16-bit integers before the effect.
-- Host-tested in DaVinci Resolve Studio 21 (Windows CUDA and OpenCL, macOS
+- OpenFX plugins load in both DaVinci Resolve Free and Studio; release testing
+  so far has been in DaVinci Resolve Studio 21 (Windows CUDA and OpenCL, macOS
   Metal), Nuke 17 (Windows and macOS), Phoenix 2025.4 and 2026.3, Nucoda
-  2025.4, DustBuster+ 15 and Natron 2.5 / 2.6. See
-  [docs/TESTED.md](docs/TESTED.md) for platforms, GPUs and what is not yet
-  tested.
+  2025.4, DustBuster+ 15 and Natron 2.5 / 2.6 (reports from Resolve Free are
+  welcome). See [docs/TESTED.md](docs/TESTED.md) for platforms, GPUs and what
+  is not yet tested.
 
 ## Build from source
 
@@ -157,6 +158,10 @@ Linux needs a CUDA toolkit for the CUDA engine, and macOS the Xcode
 command-line tools. The same build produces the engine libraries the command
 line loads. Release archives and installers come from `tools/build_plugin.py`,
 `tools/package_cli.py` and the scripts in `installers/`.
+
+## Other free film restoration tools
+
+See all five [free film restoration tools](https://fabiocolor.github.io/experimental-film-restoration-ml/tools/) for how these fit together on a scan (gate weave, flicker, single-frame dust and faded colour).
 
 ## Support
 
