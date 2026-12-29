@@ -285,3 +285,70 @@ def test_controls_match_the_plugin_definition():
         'motion_range': 'small', 'detail': 1.0, 'legacy_detail': False, 'luma': 100.0, 'chroma': 100.0, 'motion': 100.0}
     assert 'int lo=std::max(range[0],t-5),hi=std::min(range[1],t+5)' in source
     assert engines.CONTEXT == 5 and engines.MAX_WINDOW == 11
+
+
+def test_region_is_the_engines_whole_picture_and_the_rest_keeps_the_source(tmp_path, capsys, fake_engine):
+    source = write_dpx_sequence(tmp_path / 'in', range(1, 8), width=12, height=9)
+    x, y, w, h = 2, 1, 7, 5
+    shapes = []
+    render = fake_engine.render
+    fake_engine.render = lambda frames, *a, **k: (shapes.append({f.shape for f in frames}), render(frames, *a, **k))[1]
+    base = ['render', '-i', str(tmp_path / 'in'), '--frames', '3-4', '-q', '--region', f'{x}, {y},{w},{h}']
+    code, summary = run(base + ['-o', str(tmp_path / 'exr'), '--output-format', 'exr'], capsys)
+    assert code == 0 and summary['region'] == {'x': x, 'y': y, 'width': w, 'height': h, 'whole_picture': False}
+    assert shapes == [{(h, w, 3)}, {(h, w, 3)}]                       # the engine never sees the rest of the frame
+    out, _ = images.read_exr(tmp_path / 'exr' / 'scan.0000003.exr')
+    inside = np.mean(np.stack([source[f][y:y + h, x:x + w] for f in range(1, 8)]), axis=0).astype(np.float32) + np.float32(0.25)
+    assert np.array_equal(out[y:y + h, x:x + w], inside)
+    outside = np.ones((9, 12), bool)
+    outside[y:y + h, x:x + w] = False
+    assert np.array_equal(out[outside], source[3][outside])
+    # DPX at the input depth: every code value outside the region is the source's.
+    code, summary = run(base + ['-o', str(tmp_path / 'dpx')], capsys)
+    assert code == 0
+    out, layout = images.read_dpx(tmp_path / 'dpx' / 'scan.0000004.dpx')
+    assert layout.bits == 10 and np.array_equal(out[outside], source[4][outside])
+    assert not np.array_equal(out[y:y + h, x:x + w], source[4][y:y + h, x:x + w])
+
+
+def test_region_of_the_whole_picture_renders_what_no_region_renders(tmp_path, capsys, fake_engine):
+    write_dpx_sequence(tmp_path / 'in', range(1, 5), width=6, height=4, bits=16)
+    base = ['render', '-i', str(tmp_path / 'in'), '--frames', '2', '-q']
+    assert run(base + ['-o', str(tmp_path / 'a')], capsys)[0] == 0
+    code, summary = run(base + ['-o', str(tmp_path / 'b'), '--region', '0,0,6,4'], capsys)
+    assert code == 0 and summary['region']['whole_picture']
+    assert (tmp_path / 'a' / 'scan.0000002.dpx').read_bytes()[2048:] == (tmp_path / 'b' / 'scan.0000002.dpx').read_bytes()[2048:]
+
+
+def test_region_keeps_alpha_of_the_whole_frame(tmp_path, capsys, fake_engine):
+    (tmp_path / 'in').mkdir()
+    rng = np.random.default_rng(3)
+    frames = {n: rng.random((5, 7, 4), dtype=np.float32) for n in (1, 2, 3)}
+    for n, pixels in frames.items():
+        images.write_exr(tmp_path / 'in' / f'a.{n:04d}.exr', pixels)
+    code, _ = run(['render', '-i', str(tmp_path / 'in'), '-o', str(tmp_path / 'out'), '--frames', '2', '-q',
+                   '--region', '1,1,3,2'], capsys)
+    out, layout = images.read_exr(tmp_path / 'out' / 'a.0002.exr')
+    assert code == 0 and layout.channels == 4 and np.array_equal(out[..., 3], frames[2][..., 3])
+    assert np.array_equal(out[0], frames[2][0]) and not np.array_equal(out[1:3, 1:4, :3], frames[2][1:3, 1:4, :3])
+
+
+@pytest.mark.parametrize('region, words', [('6,0,7,5', 'not inside the 12x9 picture'), ('0,5,3,5', 'not inside'),
+                                           ('1,2,3', 'X,Y,WIDTH,HEIGHT'), ('a,b,c,d', 'X,Y,WIDTH,HEIGHT'),
+                                           ('0,0,0,4', 'at least 1'), ('-1,0,4,4', 'start at 0')])
+def test_region_outside_the_picture_or_badly_written_is_refused_before_rendering(tmp_path, capsys, fake_engine, region, words):
+    write_dpx_sequence(tmp_path / 'in', range(1, 4), width=12, height=9)
+    for extra in ([], ['--dry-run']):
+        code, summary = run(['render', '-i', str(tmp_path / 'in'), '-o', str(tmp_path / 'out'), '-q',
+                             f'--region={region}', *extra], capsys)
+        assert code == 2 and summary['status'] == 'failed' and words in summary['errors'][0]['message']
+    assert not fake_engine.calls and not (tmp_path / 'out').exists()
+
+
+def test_dry_run_reports_the_region(tmp_path, capsys):
+    write_dpx_sequence(tmp_path / 'in', range(1, 4), width=12, height=9)
+    code, plan = run(['render', '-i', str(tmp_path / 'in'), '-o', str(tmp_path / 'out'), '--region', '1,2,10,6',
+                      '--dry-run'], capsys)
+    assert code == 0 and plan['region'] == {'x': 1, 'y': 2, 'width': 10, 'height': 6, 'whole_picture': False}
+    code, plan = run(['render', '-i', str(tmp_path / 'in'), '-o', str(tmp_path / 'out'), '--dry-run'], capsys)
+    assert code == 0 and plan['region'] is None

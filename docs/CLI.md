@@ -58,6 +58,9 @@ fabiocolor-deflicker render -i /scans/reel1/reel1.0001050.dpx -o /renders/check_
 # Shot boundaries: context never crosses 1040 or the cut at 1072
 fabiocolor-deflicker render -i /scans/reel1 -o /renders/r1 --shot-range 1040-1120 --cut 1072
 
+# Only the picture: a 2K scan without the optical sound track on its left
+fabiocolor-deflicker render -i /scans/reel1 -o /renders/r1_picture --region 180,60,1700,1420
+
 # Check inputs, windows, output files and the engine; nothing is written
 fabiocolor-deflicker render -i /scans/reel1 -o /renders/r1 --frames 1001-1010 --dry-run
 
@@ -88,6 +91,28 @@ The same controls as the plugin, with the same defaults and ranges.
 
 Source Frame Rate only records the cadence and does not change pixels. Values
 outside a range are refused (exit 2).
+
+### Picture area
+
+`--region X,Y,WIDTH,HEIGHT` keeps the effect inside one rectangle, in whole
+pixels from the top left corner of the picture. Use it to leave out the
+optical sound track, the perforations or the frame edges, which are not
+picture and would otherwise be measured with it.
+
+- The engine gets the rectangle of every frame of the window as its own
+  picture. This is what the plugin does with a region of interest drawn in
+  DustBuster+. The result inside equals a render of the same frames cropped to
+  the rectangle, value for value.
+- Everything outside the rectangle keeps the source's values. Written as float
+  EXR, or as DPX at the input bit depth, those pixels are identical to the
+  source. Alpha is copied from the whole target frame.
+- Texture Scale by resolution follows the size of the rectangle, as it follows
+  the size of any picture.
+- A rectangle that is not inside the picture is refused before anything is
+  rendered (exit 2). Without `--region` the whole picture is used.
+
+It is an option of the command line, not a control of the plugin. In a host,
+use the host's own region, shape or window.
 
 ### Formats
 
@@ -132,6 +157,8 @@ and errors go to stderr (`--quiet` hides progress). Schema
 - `output`: folder, format, summary path
 - `params`: every control as used
 - `shot_range`, `cuts`, `targets`
+- `region`: `x`, `y`, `width`, `height` and `whole_picture`, or null without
+  `--region`
 - `backend`: requested and selected backend, library path and SHA-256, engine
   identity (`fcd-cuda-engine-1:<source sha256>`), device, skipped backends
 - For EXR input or output, `io.openexr_threads` records the shared OpenEXR
@@ -143,14 +170,15 @@ and errors go to stderr (`--quiet` hides progress). Schema
 - `frames[]`: frame, input and output paths, `window`, `center`, `shot`, frames
   read, per-stage seconds, output SHA-256, and `stats` (input/output mean RGB,
   output min/max, mean/max/RMS absolute change, clipped samples, clipping and
-  rounding error)
+  rounding error). The stats are of the whole written frame, also with
+  `--region`
 - `errors[]` and `warnings[]`, and `plan[]` in a dry run
 
 | Exit | Meaning |
 |---|---|
 | 0 | success (or a valid dry run) |
 | 1 | render or file failure while running (the summary lists frames already written) |
-| 2 | invalid arguments or inputs, refused output (input folder, existing files), missing context frames |
+| 2 | invalid arguments or inputs, refused output (input folder, existing files), missing context frames, a region outside the picture |
 | 3 | no usable engine library or GPU |
 
 Argument syntax errors (unknown option, value out of range) come from argparse,

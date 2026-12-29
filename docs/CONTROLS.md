@@ -48,6 +48,19 @@ frame rate, for hosts that report it wrongly. 0 uses the host's rate. It is
 only recorded with the render. Frames are never retimed, and the result does
 not change.
 
+## Picture area
+
+The effect works on the picture it is given. To keep it away from part of the
+frame, such as the optical sound track or the frame edges, give it only the
+part to work on. It then measures and corrects that part as a picture of its
+own, and nothing outside it is read or changed.
+
+In a host this is the host's own tool, and the plugin has no control for it. A
+region of interest drawn in DustBuster+ gives the plugin only that region. A
+window in Resolve, a shape in Phoenix or a mask in Nuke keeps the result
+inside it. On the command line it is `--region X,Y,WIDTH,HEIGHT`, in pixels
+from the top left corner of the picture.
+
 ## Shot boundaries
 
 In a host, temporal context stops at the edit points the host reports, so the

@@ -1,12 +1,16 @@
 """Headless Fabiocolor Deflicker: the OFX plugin's engine without an OFX host.
 
-    fabiocolor-deflicker render --input SHOT/ --output OUT/ [controls] [--frames A-B]
+    fabiocolor-deflicker render --input SHOT/ --output OUT/ [controls] [--frames A-B] [--region X,Y,W,H]
     fabiocolor-deflicker controls
 
 Each target frame is rendered exactly as the plugin renders it: the window is
 the target and up to five frames either side, never crossing the shot
 boundaries, passed to the plugin's GPU engine (engine_library). Only target
 frames are written. A JSON summary goes to stdout and next to the output.
+
+With --region the engine gets that rectangle of every frame as its own
+picture, as the plugin does with a region of interest a host supplies. The
+rest of each written frame keeps the source's values.
 """
 from __future__ import annotations
 
@@ -29,7 +33,7 @@ from . import image_sequence as images
 
 SCHEMA = 'fabiocolor-deflicker-headless/1'
 PLUGIN_ID = 'com.fabiocolor.FabiocolorDeflicker'
-PLUGIN_VERSION = '1.1.0'
+PLUGIN_VERSION = '1.2.0'
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_NO_ENGINE = 0, 1, 2, 3
 MOVEMENTS = ('slow', 'moderate', 'fast')          # the engine's motion search ranges, in order
 TEXTURE_SCALES = ('resolution', 'height')
@@ -76,7 +80,9 @@ def controls_document():
             'controls': CONTROLS,
             'auto_modes': [],
             'notes': ['The plugin has no automatic or analysis modes: every control is a fixed value.',
-                      'Temporal window: the target frame and up to 5 frames either side, inside its shot.']}
+                      'Temporal window: the target frame and up to 5 frames either side, inside its shot.',
+                      'Picture area: --region X,Y,WIDTH,HEIGHT gives the engine that rectangle as its own picture, '
+                      "as the plugin does with a host's region of interest. It is not a plugin control."]}
 
 
 # ----------------------------------------------------------------------------- arguments
@@ -119,6 +125,27 @@ def _range(text):
     return frames[0], frames[-1]
 
 
+def parse_region(text):
+    """'X,Y,WIDTH,HEIGHT' in pixels from the top left corner -> (x, y, width, height)."""
+    parts = text.replace(' ', '').split(',')
+    try:
+        x, y, width, height = (int(part) for part in parts)
+    except ValueError:
+        raise UsageError(f'--region {text} must be X,Y,WIDTH,HEIGHT in whole pixels from the top left corner')
+    if x < 0 or y < 0 or width < 1 or height < 1:
+        raise UsageError(f'--region {text}: X and Y start at 0, and WIDTH and HEIGHT are at least 1')
+    return x, y, width, height
+
+
+def check_region(region, layout):
+    """Refuses a region that is not inside the picture."""
+    x, y, width, height = region
+    if x + width > layout.width or y + height > layout.height:
+        raise UsageError(f'--region {x},{y},{width},{height} is not inside the {layout.width}x{layout.height} picture')
+    return {'x': x, 'y': y, 'width': width, 'height': height,
+            'whole_picture': (x, y, width, height) == (0, 0, layout.width, layout.height)}
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         prog='fabiocolor-deflicker render',
@@ -151,6 +178,12 @@ def build_parser():
     io.add_argument('--dpx-bit-depth', type=int, choices=[10, 16],
                     help='DPX output bit depth. Default: the input DPX depth (10 or 16), else 16.')
     io.add_argument('--summary', help='Summary JSON path (default OUTPUT/fabiocolor-deflicker-render.json).')
+    area = parser.add_argument_group('picture area')
+    area.add_argument('--region', metavar='X,Y,WIDTH,HEIGHT',
+                      help='Work only inside this rectangle, in pixels from the top left corner: for example the '
+                           'picture without the optical sound track or the frame edges. The engine gets the rectangle '
+                           "as its own picture, as the plugin does with a host's region of interest, so nothing "
+                           'outside it is measured or changed. Default: the whole picture.')
     controls = parser.add_argument_group('plugin controls (same defaults and ranges as the OFX plugin)')
     controls.add_argument('--movement', default='slow', type=str.lower, choices=MOVEMENTS,
                           help='Movement: how far the picture moves between frames (default slow).')
@@ -211,6 +244,7 @@ def plan(args):
     available = sorted(sequence.frames)
     shot = _range(args.shot_range) if args.shot_range else (available[0], available[-1])
     cuts = sorted(set(args.cut))
+    region = parse_region(args.region) if args.region else None
     if args.frames:
         targets = parse_frames(args.frames)
     elif given is not None:
@@ -257,7 +291,7 @@ def plan(args):
         row['input'] = str(sequence.frames[row['frame']])
         files.append(path)
     return {'sequence': sequence, 'targets': targets, 'shot': shot, 'cuts': cuts, 'windows': windows,
-            'output': output, 'summary': summary, 'format': out_format}
+            'output': output, 'summary': summary, 'format': out_format, 'region': region}
 
 
 def _compact(frames):
@@ -313,10 +347,11 @@ def _stats(source, result):
 
 
 class FrameCache:
-    def __init__(self, sequence, pool):
+    def __init__(self, sequence, pool, region=None):
         self.sequence, self.pool, self.frames = sequence, pool, {}
         self.pending = {}
         self.geometry = None
+        self.region = region
 
     def _load(self, frame):
         pixels, layout = images.read_frame(self.sequence.frames[frame])
@@ -324,7 +359,13 @@ class FrameCache:
         if not np.isfinite(rgb).all():
             raise ValueError(f'frame {frame}: nonfinite RGB input')
         alpha = np.ascontiguousarray(pixels[..., 3]) if pixels.shape[-1] == 4 else None
-        return rgb, alpha, layout
+        # What the engine gets: the whole picture, or the region as its own picture.
+        picture = rgb
+        if self.region:
+            x, y, width, height = self.region
+            check_region(self.region, layout)
+            picture = np.ascontiguousarray(rgb[y:y + height, x:x + width])
+        return rgb, alpha, layout, picture
 
     def prefetch(self, frames, limit=None):
         missing = (frame for frame in frames if frame not in self.frames and frame not in self.pending)
@@ -379,7 +420,8 @@ def render(args, planned, summary, log):
     with engine, ThreadPoolExecutor(max(1, args.io_threads)) as pool, ThreadPoolExecutor(2) as writers:
         if sequence.format == 'exr' or planned['format'] == 'exr':
             summary['io'] = {'openexr_threads': images.configure_exr_threads()}
-        cache = FrameCache(sequence, pool)
+        region = planned['region']
+        cache = FrameCache(sequence, pool, region)
         pending = []
         windows = planned['windows']
         for index, row in enumerate(windows):
@@ -396,12 +438,17 @@ def render(args, planned, summary, log):
             if index == 0:
                 summary['input'].update(_layout_summary(loaded[row['center']][2], sequence))
             started = time.perf_counter()
-            result = engine.render([f[0] for f in loaded], row['center'], **engine_controls(params),
+            result = engine.render([f[3] for f in loaded], row['center'], **engine_controls(params),
                                    keys=[f - first + 1 for f in range(lo, hi + 1)])
             engine_seconds = time.perf_counter() - started
             if not np.isfinite(result).all():
                 raise RuntimeError(f'frame {row["frame"]}: nonfinite engine output')
-            source, alpha, layout = loaded[row['center']]
+            source, alpha, layout = loaded[row['center']][:3]
+            if region:
+                # The engine's picture goes back in its place; the rest of the frame is the source.
+                x, y, width, height = region
+                inside, result = result, source.copy()
+                result[y:y + height, x:x + width] = inside
             record = {'frame': row['frame'], 'input': row['input'], 'output': row['output'],
                       'window': row['window'], 'center': row['center'], 'shot': row['shot'],
                       'frames_read': fresh, 'read_seconds': read_seconds, 'engine_seconds': engine_seconds,
@@ -448,6 +495,7 @@ def run(argv=None):
                'input': {'spec': args.input}, 'output': {'directory': str(Path(args.output).expanduser().resolve())},
                'params': _params(args), 'frames': [], 'errors': [], 'warnings': []}
     planned = None
+    rendering = False
     code = EXIT_OK
     try:
         planned = plan(args)
@@ -461,9 +509,12 @@ def run(argv=None):
         summary['shot_range'] = list(planned['shot'])
         summary['cuts'] = planned['cuts']
         summary['targets'] = {'count': len(planned['targets']), 'frames': _compact(planned['targets'])}
+        summary['region'] = None
+        if planned['region'] or args.dry_run:
+            _, layout = images.read_frame(planned['windows'][0]['input'])
+            if planned['region']:
+                summary['region'] = check_region(planned['region'], layout)
         if args.dry_run:
-            first = planned['windows'][0]
-            _, layout = images.read_frame(first['input'])
             summary['input'].update(_layout_summary(layout, sequence))
             libraries = {}
             for backend in ([args.backend] if args.backend != 'auto' else engines.backends_for_platform()):
@@ -480,10 +531,11 @@ def run(argv=None):
                 summary['warnings'].append('no engine library found; a real run would exit 3')
             summary['status'] = 'dry_run'
         else:
+            rendering = True
             summary['timings'] = render(args, planned, summary, log)
             summary['status'] = 'ok'
     except (UsageError, ValueError, FileNotFoundError) as exc:
-        code = EXIT_USAGE if planned is None or args.dry_run else EXIT_FAILED
+        code = EXIT_USAGE if not rendering else EXIT_FAILED
         summary['errors'].append({'message': str(exc)})
     except engines.EngineError as exc:
         code = EXIT_NO_ENGINE if 'backend' in summary and 'error' in summary['backend'] else EXIT_FAILED
