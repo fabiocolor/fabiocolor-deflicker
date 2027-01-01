@@ -7,6 +7,10 @@
   frame edges. The engine gets the rectangle as its own picture, as the plugin
   does with a region of interest drawn in DustBuster+, so nothing outside it
   is measured or changed. The rest of each frame keeps the source's values.
+- Linux command line: a GPU driver that needs a newer C++ runtime than the one
+  in the package now loads. The package loaded its own older copy first, so on
+  a recent distribution the OpenCL driver failed to load and the render stopped
+  with "no OpenCL driver is installed for this GPU" (exit 3).
 - The plugin is unchanged. Same pixels as 1.1 for the same settings.
 
 ## 1.1.0

@@ -30,6 +30,47 @@ PLATFORMS = {
     ('Darwin', 'arm64'): 'macos-arm64',
 }
 
+# Runs in the packaged command before anything else is imported. The package carries the C++
+# runtime of the computer it was built on. GPU drivers are the computer's own libraries and
+# may need a newer one: with the older copy loaded first, an OpenCL driver fails to load and
+# the engine reports that no driver is installed. Whichever copy a process loads first serves
+# all of it, so on Linux the system's copy is loaded first when it is the newer one.
+CXX_RUNTIME = r'''
+def prefer_newer_system_cxx_runtime():
+    if not sys.platform.startswith('linux'):
+        return
+    import ctypes
+    import os
+    import re
+
+    def level(path):
+        try:
+            with open(path, 'rb') as stream:
+                names = re.findall(rb'GLIBCXX_(\d+(?:\.\d+)+)\0', stream.read())
+        except OSError:
+            return ()
+        return max((tuple(map(int, name.split(b'.'))) for name in names), default=())
+
+    own = getattr(sys, '_MEIPASS', '')
+    bundled = level(os.path.join(own, 'libstdc++.so.6'))
+    if not bundled:
+        return
+    folders = os.environ.get('LD_LIBRARY_PATH_ORIG', '').split(':') + [
+        '/usr/lib/x86_64-linux-gnu', '/lib/x86_64-linux-gnu', '/usr/lib64', '/lib64', '/usr/lib', '/lib']
+    for folder in folders:
+        if not folder or os.path.realpath(folder) == os.path.realpath(own):
+            continue
+        if level(os.path.join(folder, 'libstdc++.so.6')) <= bundled:
+            continue
+        try:
+            for name in ('libgcc_s.so.1', 'libstdc++.so.6'):
+                if os.path.isfile(os.path.join(folder, name)):
+                    ctypes.CDLL(os.path.join(folder, name), mode=ctypes.RTLD_GLOBAL)
+            return
+        except OSError:
+            continue
+'''
+
 
 def digest(path):
     with path.open('rb') as stream:
@@ -85,6 +126,8 @@ def build(version, engine_dirs, output):
         launcher = scratch / 'launcher.py'
         launcher.write_text(
             'import sys\n'
+            f'{CXX_RUNTIME}\n'
+            'prefer_newer_system_cxx_runtime()\n'
             'from fabiocolor_deflicker.headless import main\n'
             f'if sys.argv[1:] == ["--version"]:\n    print("{NAME} {version}")\n'
             'else:\n    sys.exit(main())\n', encoding='utf-8',
