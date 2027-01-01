@@ -20,6 +20,20 @@ On NVIDIA cards the CUDA engine gives the same values across GPU generations
 and between Windows and Linux. OpenCL gives the same values as itself on other
 NVIDIA cards, and differs from CUDA by up to about 0.0004.
 
+## Picture area on the command line (1.2.0, December 2026)
+
+`--region` was rendered on a real 2K 10-bit DPX scan (2048 x 1556) with a
+1700 x 1420 rectangle, and on the Mac also with a 64 x 48 one. The same frames
+were cropped to the rectangle and rendered as a sequence of their own.
+
+| GPU | System | Engine | Result |
+|---|---|---|---|
+| NVIDIA RTX 4500 Ada | Windows 11 | CUDA | Inside the rectangle identical to the cropped render on every value. Outside identical to the source, in float EXR and in 10-bit DPX |
+| Apple M5 Pro | macOS 27 | Metal | The same, for both rectangles |
+
+These runs used the 1.1.0 engine libraries with the new command line. The
+engine source is the same in 1.2.0.
+
 ## Hosts
 
 | Host | Platform | Result |

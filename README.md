@@ -1,6 +1,6 @@
 # Fabiocolor Deflicker
 
-[![Version](https://img.shields.io/badge/version-1.1.0-blue?style=flat-square)](https://github.com/fabiocolor/fabiocolor-deflicker/releases)
+[![Version](https://img.shields.io/badge/version-1.2.0-blue?style=flat-square)](https://github.com/fabiocolor/fabiocolor-deflicker/releases)
 [![Licence](https://img.shields.io/badge/licence-MIT-green?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey?style=flat-square)](#install)
 
@@ -46,7 +46,8 @@ One effect, with its controls in two groups:
   effect can be applied to a whole timeline.
 - **Command line:** `fabiocolor-deflicker render` works on DPX and EXR
   sequences without a host, with the same controls, and writes a JSON summary
-  of every frame.
+  of every frame. `--region` keeps it inside a rectangle of the picture, for
+  example without the optical sound track.
 - **Diagnostics:** a small log, on by default, records the GPU, the engine and
   every render, for bug reports.
 

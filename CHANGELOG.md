@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0
+
+- Command line: `--region X,Y,WIDTH,HEIGHT` works only inside a rectangle of
+  the picture, for example the picture without the optical sound track or the
+  frame edges. The engine gets the rectangle as its own picture, as the plugin
+  does with a region of interest drawn in DustBuster+, so nothing outside it
+  is measured or changed. The rest of each frame keeps the source's values.
+- The plugin is unchanged. Same pixels as 1.1 for the same settings.
+
 ## 1.1.0
 
 - New control names, help text and sections. **Flicker:** Movement (Slow,
