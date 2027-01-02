@@ -5,6 +5,14 @@ sequences without an OFX host. It loads the plugin's own GPU engine, so a
 script or an AI agent gets exactly the pixels the plugin gives for the same
 frames and controls.
 
+| Command | What it does |
+|---|---|
+| `fabiocolor-deflicker render` | Renders frames. `render` can be left out |
+| `fabiocolor-deflicker measure` | Measures how much a shot changes from frame to frame, before a render or of a render against its source. No GPU, writes nothing |
+| `fabiocolor-deflicker controls` | Every control and render option as JSON |
+| `fabiocolor-deflicker guide` | Instructions for an AI agent, as plain text |
+| `fabiocolor-deflicker --version` | The version |
+
 ## Install
 
 The command line is part of each installer (see the README), and is also
@@ -66,6 +74,12 @@ fabiocolor-deflicker render -i /scans/reel1 -o /renders/r1 --frames 1001-1010 --
 
 # Every control with its name, label, default and range, as JSON
 fabiocolor-deflicker controls
+
+# How far each frame sits from its neighbours, inside the picture area
+fabiocolor-deflicker measure -i /scans/reel1 --shot-range 1040-1120 --region 180,60,1700,1420
+
+# The same frames of a render and of its source
+fabiocolor-deflicker measure -i /renders/r1_picture --against /scans/reel1 --region 180,60,1700,1420
 ```
 
 `--input` takes a folder with one numbered sequence, one frame file (its
@@ -90,7 +104,25 @@ The same controls as the plugin, with the same defaults and ranges.
 | Source Frame Rate | `--source-frame-rate` | 0 | 0 to 240 |
 
 Source Frame Rate only records the cadence and does not change pixels. Values
-outside a range are refused (exit 2).
+outside a range are refused (exit 2) and never clamped. The plugin refuses the
+same values when it renders.
+
+The plugin has these seven parameters and nothing else: no presets, no
+buttons, no view or diagnostic output, and no automatic mode. They cannot be
+animated in a host, and are one value for a render here.
+
+`fabiocolor-deflicker controls` prints them as JSON (schema
+`fabiocolor-deflicker-headless/1`; fields are only ever added to it):
+
+- `controls[]`: `name`, `ofx_id` (the plugin's parameter id, the same as
+  `name`), `option`, `label`, `group`, `type`, `default`, `min` and `max` or
+  `choices` and `plugin_choices` (the labels in the plugin, in its order), and
+  `hint`
+- `render_options[]`: the options that are not plugin controls (input, output,
+  frames, shot range, cuts, region, output format and the engine), with what
+  does the same in a host (`plugin_equivalent`)
+- `guide`: the lines of `fabiocolor-deflicker guide`
+- `auto_modes` (empty) and `notes`
 
 ### Picture area
 
@@ -113,6 +145,18 @@ picture and would otherwise be measured with it.
 
 It is an option of the command line, not a control of the plugin. In a host,
 use the host's own region, shape or window.
+
+### Options that are refused
+
+An option that would change nothing is refused before anything is rendered
+(exit 2), so a mistake is not mistaken for a setting:
+
+- `--cut` at a frame outside the shot. A cut at the first frame of the shot is
+  accepted.
+- `--dpx-bit-depth` when the output is EXR, and `--exr-pixel-type` or
+  `--exr-compression` when the output is DPX.
+- `--engine-library` without `--backend`.
+- `--region` smaller than 2 x 2 pixels, which the engine does not take.
 
 ### Formats
 
@@ -154,8 +198,11 @@ and errors go to stderr (`--quiet` hides progress). Schema
 - `tool`: argv, plugin identifier and version, Python and platform
 - `input`: folder, pattern, format, frames on disk, geometry, channels, bit depth
   or pixel type, DPX transfer/colorimetric codes, decode rule
-- `output`: folder, format, summary path
+- `output`: folder, format, summary path, and what was written: EXR pixel type
+  and compression, or DPX bit depth
 - `params`: every control as used
+- `engine_controls`: the values the engine was given for them (`motion_range`,
+  `detail` from 0 to 1, `legacy_detail`, `luma`, `chroma`, `motion`)
 - `shot_range`, `cuts`, `targets`
 - `region`: `x`, `y`, `width`, `height` and `whole_picture`, or null without
   `--region`
@@ -178,11 +225,66 @@ and errors go to stderr (`--quiet` hides progress). Schema
 |---|---|
 | 0 | success (or a valid dry run) |
 | 1 | render or file failure while running (the summary lists frames already written) |
-| 2 | invalid arguments or inputs, refused output (input folder, existing files), missing context frames, a region outside the picture |
+| 2 | invalid arguments or inputs, refused output (input folder, existing files), missing context frames, a region outside the picture, an option that would change nothing |
 | 3 | no usable engine library or GPU |
 
 Argument syntax errors (unknown option, value out of range) come from argparse,
 exit 2 and print the usage on stderr without a JSON document.
+
+## Measuring flicker
+
+Flicker is a change over time: one frame of a flickering shot looks fine.
+`fabiocolor-deflicker measure` reads the frames of a shot and prints how far
+each one sits from its neighbours. It needs no GPU and no engine library,
+writes nothing, and prints JSON on stdout.
+
+```sh
+fabiocolor-deflicker measure --input SHOT [--frames A-B] [--shot-range FIRST-LAST] [--cut FRAME]
+                             [--region X,Y,WIDTH,HEIGHT] [--against SOURCE] [--per-frame]
+```
+
+- Every frame is compared with the average of the frame before and the frame
+  after in its shot. The picture area is averaged down to at most 64 x 36
+  cells. The figure of a frame is the median over the cells of the difference
+  of `log(level + 0.02)`, times 100: percent of the picture level. It is given
+  for brightness (`luma`, a weighted sum of the three records) and for red,
+  green and blue.
+- `measurement.frame_to_frame_percent` is the size of that change through the
+  measured frames: the RMS of the frames' figures divided by the square root
+  of 1.5, which is the frame-to-frame deviation of a level that varies
+  independently from frame to frame. A level that drifts steadily gives zero.
+  `red_against_green` and `blue_against_green` are the same for the difference
+  of two records: a tint that pulses.
+- `measurement.worst_frames` lists up to six frames furthest from their
+  neighbours, no two of them next to each other. `--per-frame` adds the figure
+  of every frame.
+- `--shot-range`, `--cut` and `--region` mean what they mean in `render`.
+  Frames are never compared across a shot boundary. A frame is measured when
+  the frame before and the frame after are on disk and in its shot; the others
+  are listed in `frames_not_measured`.
+- `--against SOURCE` measures the same frames of a second sequence, with the
+  same cuts and region: give the render as `--input` and what it was rendered
+  from as `--against`. `against_measurement` is the source's, and
+  `change.frame_to_frame_percent` gives each figure as `[source, render]`. A
+  render holds only its target frames, so its first and last frame are not
+  measured.
+- Exit 0 measured, 1 a read failure, 2 invalid arguments or nothing to
+  measure.
+
+The figures are evidence, not a verdict. Light that really changes in the
+scene measures the same way. A slow drift over seconds, and flicker in a small
+part of the picture, do not show. Borders that do not change weaken the
+figure, so give `--region` on overscanned frames. Texture, grain and ghosts
+are judged on full-size frames and in playback.
+
+## Guide for AI agents
+
+`fabiocolor-deflicker guide` prints how to work with the command line: what it
+is for and where it sits among the other restoration steps, measuring before
+rendering, the defaults first and then one change at a time, which control
+answers which fault of a result and in which direction, how to check a render
+against its input, what the output format does to the values, and what is
+refused. `fabiocolor-deflicker controls` carries the same lines as `guide`.
 
 ## Running from a source checkout
 
@@ -190,6 +292,7 @@ Build the engine library (see the README), then:
 
 ```sh
 PYTHONPATH=src python -m fabiocolor_deflicker render --input ... --output ...
+PYTHONPATH=src python -m fabiocolor_deflicker guide
 ```
 
 The command looks for the engine library in this order: `--engine-library PATH`

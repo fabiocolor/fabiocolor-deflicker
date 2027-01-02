@@ -1,6 +1,6 @@
 # Fabiocolor Deflicker
 
-[![Version](https://img.shields.io/badge/version-1.2.0-blue?style=flat-square)](https://github.com/fabiocolor/fabiocolor-deflicker/releases)
+[![Version](https://img.shields.io/badge/version-1.3.0-blue?style=flat-square)](https://github.com/fabiocolor/fabiocolor-deflicker/releases)
 [![Licence](https://img.shields.io/badge/licence-MIT-green?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey?style=flat-square)](#install)
 
@@ -125,6 +125,13 @@ fabiocolor-deflicker render -i /scans/reel1 -o /renders/r1 --dry-run
 
 # Every control with its default and range, as JSON
 fabiocolor-deflicker controls
+
+# How much the shot changes from frame to frame, before and after
+fabiocolor-deflicker measure -i /scans/shot010
+fabiocolor-deflicker measure -i /renders/shot010 --against /scans/shot010
+
+# How an AI agent should work with it
+fabiocolor-deflicker guide
 ```
 
 Existing files are never overwritten, and nothing is written into the input

@@ -34,6 +34,23 @@ were cropped to the rectangle and rendered as a sequence of their own.
 These runs used the 1.1.0 engine libraries with the new command line. The
 engine source is the same in 1.2.0.
 
+## Command line 1.3.0 against 1.2.0 (January 2027)
+
+The 1.3.0 command line, run from source with the engine libraries of the 1.2.0
+Linux package, was compared with that package on real overscanned 10-bit DPX
+film frames (720 x 546, picture area 594 x 433).
+
+| GPU | System | Engine | Result |
+|---|---|---|---|
+| AMD Radeon 680M | Arch Linux, Mesa | OpenCL | Every written file identical to 1.2.0, byte for byte: 8 frames with `--region` and the defaults as 10-bit DPX, 8 frames with `--region`, every control that affects pixels changed, a shot range and a cut as float EXR, and 4 frames of the whole picture at the start of the shot as 10-bit DPX |
+
+On the same frames `measure` read 0.64 % frame to frame in brightness in the
+source and 0.06 % in the render with the defaults (6 frames inside the picture
+area).
+
+CUDA and Metal were not run for 1.3.0. The engine source is the same as in
+1.2.0.
+
 ## Hosts
 
 | Host | Platform | Result |
@@ -67,8 +84,10 @@ shot, through CUDA and OpenCL. `tools/headless_parity.py` repeats the check.
 
 `tests/test_headless_cli.py` (no GPU needed) covers DPX and EXR round trips,
 both DPX byte orders and packings, the window at sequence edges, cuts and shot
-ranges, refused outputs, exit codes, and that the documented controls match
-the plugin.
+ranges, refused outputs and options, exit codes, that the documented controls
+match the plugin's parameters and ranges, that the guide names only options
+that exist, that the summary records every setting, and `measure` on
+synthetic flicker, drift, tint, cuts and borders.
 
 ## Not yet tested
 

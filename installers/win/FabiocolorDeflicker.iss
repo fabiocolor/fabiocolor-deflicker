@@ -1,12 +1,12 @@
 ; Fabiocolor Deflicker - Inno Setup script
 ; Installs the OFX effect for all OFX hosts and, optionally, the command line.
 ; Build from the repository root with installers\win\build_installer.ps1, or:
-;   iscc /DMyAppVersion=1.2.0 /DBundleDir=<FabiocolorDeflicker.ofx.bundle> /DCliDir=<extracted CLI folder> installers\win\FabiocolorDeflicker.iss
+;   iscc /DMyAppVersion=1.3.0 /DBundleDir=<FabiocolorDeflicker.ofx.bundle> /DCliDir=<extracted CLI folder> installers\win\FabiocolorDeflicker.iss
 ; Requires Inno Setup 6: https://jrsoftware.org/isinfo.php
 
 #define MyAppName "Fabiocolor Deflicker"
 #ifndef MyAppVersion
-#define MyAppVersion "1.2.0"
+#define MyAppVersion "1.3.0"
 #endif
 #ifndef BundleDir
 #define BundleDir "..\..\dist\FabiocolorDeflicker.ofx.bundle"

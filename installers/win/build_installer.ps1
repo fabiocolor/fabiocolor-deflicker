@@ -1,6 +1,6 @@
 # Build the Windows installer from a release plugin archive and CLI archive.
 # Run from the repository root:
-#   powershell -ExecutionPolicy Bypass -File installers\win\build_installer.ps1 -Version 1.2.0 -Dist dist
+#   powershell -ExecutionPolicy Bypass -File installers\win\build_installer.ps1 -Version 1.3.0 -Dist dist
 # -Dist holds FabiocolorDeflicker-<version>-windows-x64.zip (tools\build_plugin.py) and
 # FabiocolorDeflickerCLI-<version>-windows-x64.zip (tools\package_cli.py). The installer
 # is written next to them. Needs Inno Setup 6 (iscc).
