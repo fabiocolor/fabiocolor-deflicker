@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.3.0
+
+- Command line: `fabiocolor-deflicker guide` prints instructions for an AI
+  agent: measure the shot first, render with the defaults, then change one
+  control at a time, with the control that answers each fault of a result.
+  The same text is in `fabiocolor-deflicker controls`, as `guide`.
+- Command line: `fabiocolor-deflicker measure` gives how far each frame of a
+  shot sits from the frame before and the frame after, in brightness and in
+  each colour record, for the whole picture or a `--region`. With `--against`
+  it measures a render and its source on the same frames. It needs no GPU and
+  writes nothing.
+- `fabiocolor-deflicker controls` gives the plugin parameter of each control
+  (`ofx_id`) and lists the render options that are not plugin controls
+  (`render_options`).
+- Options that would change nothing are refused (exit 2) before anything is
+  rendered, where they were ignored: a `--cut` outside the shot,
+  `--dpx-bit-depth` with EXR output, and `--exr-pixel-type` or
+  `--exr-compression` with DPX output. `--engine-library` without `--backend`
+  and a `--region` smaller than 2 x 2 pixels are refused the same way.
+- The render summary also records the EXR compression, the DPX bit depth that
+  was written when none was asked for, and the values the engine was given
+  (`engine_controls`).
+- `fabiocolor-deflicker --version` also works from a source checkout.
+- The plugin and the engine are unchanged. Same pixels as 1.2 for the same
+  settings.
+
 ## 1.2.0
 
 - Command line: `--region X,Y,WIDTH,HEIGHT` works only inside a rectangle of

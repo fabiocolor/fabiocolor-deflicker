@@ -352,3 +352,244 @@ def test_dry_run_reports_the_region(tmp_path, capsys):
     assert code == 0 and plan['region'] == {'x': 1, 'y': 2, 'width': 10, 'height': 6, 'whole_picture': False}
     code, plan = run(['render', '-i', str(tmp_path / 'in'), '-o', str(tmp_path / 'out'), '--dry-run'], capsys)
     assert code == 0 and plan['region'] is None
+
+
+# ----------------------------------------------------------------------------- agent standard
+
+def options_of(parser):
+    return {option for action in parser._actions for option in action.option_strings}
+
+
+def test_every_control_names_its_plugin_parameter():
+    source = (ROOT / 'ofx' / 'src' / 'deflicker.cpp').read_text(encoding='utf-8')
+    defined = re.findall(r'defineControl\(set,kOfxParamType(?!Group)\w+,"(\w+)"', source)
+    document = headless.controls_document()
+    # Every parameter the plugin defines is a control here, under the plugin's own id and in its order.
+    assert [c['ofx_id'] for c in document['controls']] == defined and len(defined) == 7
+    assert all(c['ofx_id'] == c['name'] for c in document['controls'])
+    # The plugin has nothing else to mirror: no button, no preset, no view or diagnostic output.
+    assert 'kOfxParamTypePushButton' not in source and 'kOfxParamTypeBoolean' not in source
+    # The fields of schema /1 are still there.
+    assert document['schema'] == 'fabiocolor-deflicker-headless/1' and document['auto_modes'] == []
+    for control in document['controls']:
+        assert {'name', 'option', 'label', 'type', 'default', 'hint'} <= set(control)
+
+
+def test_render_options_describe_the_parser():
+    parser = headless.build_parser()
+    actions = {action.dest: action for action in parser._actions}
+    controls = {c['name'] for c in headless.CONTROLS}
+    listed = {o['name']: o for o in headless.controls_document()['render_options']}
+    for name, option in listed.items():
+        action = actions[name]
+        assert option['option'] in action.option_strings
+        if option['type'] == 'choice' and name != 'backend':
+            assert option['choices'] == list(action.choices)
+        if name in ('output_format', 'cut'):
+            assert option['default'] == action.default
+    # Every option that decides what is rendered or written is a control or a render option.
+    hidden = {'help', 'summary', 'engine_library', 'quiet', 'io_threads'}
+    assert set(actions) - hidden == controls | set(listed)
+
+
+def test_guide_is_the_same_text_in_both_places_and_names_only_real_options(capsys):
+    assert headless.main(['guide']) == 0
+    printed = capsys.readouterr().out
+    document = headless.controls_document()
+    assert printed == '\n'.join(document['guide']) + '\n'
+    known = options_of(headless.build_parser()) | options_of(headless.build_measure_parser())
+    assert set(re.findall(r'--[a-z][a-z-]+', printed)) <= known
+    for control in document['controls']:
+        if control['name'] != 'texture_scale':
+            assert control['option'] in printed
+    for words in ('--texture-scale', '--shot-range', '--cut', '--region', 'fabiocolor-deflicker measure',
+                  'never clamped', 'from one frame', 'EXR FLOAT keeps every engine value'):
+        assert words in printed, words
+    place = ('Where this tool sits. Usual signal path for a film scan: 1. signal adjustment (Faded Balancer, '
+             '`faded-balancer`); 2. stabilisation and position (FilmGate Stabilizer, `fgs_cli`, then Fabiocolor '
+             'Deflicker, `fabiocolor-deflicker`); 3. damage fixes (Advanced Dirt Removal, `adr`, for single-frame '
+             'dust and dirt, then scratches and larger damage); 4. long steps such as diffusion healing last, in '
+             'the background. It is the usual order, not a law: each step should receive the best signal the steps '
+             'before it can give, a step whose damage the shot does not have is skipped, and a step may start from '
+             'an earlier version when a later one cost it something it needs.')
+    assert place in document['guide']
+    # The defaults the guide names are the controls' defaults.
+    defaults = {c['name']: c['default'] for c in document['controls']}
+    assert defaults == {'movement': 'slow', 'brightness_tolerance': 100.0, 'colour_tolerance': 100.0,
+                        'motion_tolerance': 100.0, 'texture_recovery': 100.0, 'texture_scale': 'resolution',
+                        'source_frame_rate': 0.0}
+    assert '--movement slow, the three tolerances at 100, --texture-recovery 100, --texture-scale resolution' in printed
+
+
+def test_guide_and_controls_take_no_arguments(capsys):
+    for command in ('guide', 'controls'):
+        assert headless.main([command, 'extra']) == 2
+        captured = capsys.readouterr()
+        assert captured.out == '' and 'takes no arguments' in captured.err
+
+
+def test_one_version_everywhere(capsys):
+    assert headless.main(['--version']) == 0
+    version = headless.PLUGIN_VERSION
+    assert capsys.readouterr().out == f'fabiocolor-deflicker {version}\n'
+    assert f'project(FabiocolorDeflickerOFX VERSION {version} ' in (ROOT / 'ofx' / 'CMakeLists.txt').read_text()
+    assert (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8').split('## ')[1].startswith(version + '\n')
+    assert f'version-{version}-blue' in (ROOT / 'README.md').read_text(encoding='utf-8')
+    assert f'#define MyAppVersion "{version}"' in (ROOT / 'installers' / 'win' / 'FabiocolorDeflicker.iss').read_text()
+    assert (ROOT / 'installers' / 'mac' / 'distribution.xml').read_text().count(f'version="{version}"') == 2
+
+
+def test_the_plugin_refuses_out_of_range_values_as_the_command_line_does(tmp_path, capsys):
+    source = (ROOT / 'ofx' / 'src' / 'deflicker.cpp').read_text(encoding='utf-8')
+    # The plugin does not clamp: its render stops on a value outside the range.
+    assert ('recovery>=0.&&recovery<=100.&&std::isfinite(ly)&&std::isfinite(lc)&&std::isfinite(lm)'
+            '&&std::min({ly,lc,lm})>=0&&std::max({ly,lc,lm})<=100,"unsupported parameter values"') in source
+    assert 'overrideRate>=0.&&overrideRate<=240.,"invalid source frame rate override"' in source
+    for option, value in (('--brightness-tolerance', '100.5'), ('--colour-tolerance', '-0.1'), ('--motion-tolerance', 'nan'),
+                          ('--texture-recovery', '-1'), ('--source-frame-rate', '240.1'), ('--movement', 'faster'),
+                          ('--texture-scale', 'width')):
+        with pytest.raises(SystemExit) as exit_info:
+            headless.main(['render', '-i', str(tmp_path), '-o', str(tmp_path / 'o'), option, value])
+        assert exit_info.value.code == 2, option
+        assert option in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('extra, words', [
+    (['--cut', '40'], '--cut 40 is outside the shot 1-9'),
+    (['--shot-range', '3-9', '--cut', '2', '--cut', '5'], '--cut 2 is outside the shot 3-9'),
+    (['--dpx-bit-depth', '16', '--output-format', 'exr'], '--dpx-bit-depth applies to DPX output'),
+    (['--exr-pixel-type', 'half'], '--exr-pixel-type applies to EXR output'),
+    (['--exr-compression', 'piz', '--output-format', 'dpx'], '--exr-compression applies to EXR output'),
+    (['--engine-library', 'engine.so'], '--engine-library needs an explicit --backend'),
+    (['--region', '0,0,1,4'], 'at least 2 x 2'),
+])
+def test_contradictions_are_refused_before_rendering(tmp_path, capsys, fake_engine, extra, words):
+    write_dpx_sequence(tmp_path / 'in', range(1, 10))
+    for more in ([], ['--dry-run']):
+        code, summary = run(['render', '-i', str(tmp_path / 'in'), '-o', str(tmp_path / 'out'), '--frames', '4', '-q',
+                             *extra, *more], capsys)
+        assert code == 2 and summary['status'] == 'failed' and words in summary['errors'][0]['message']
+    assert not fake_engine.calls and not (tmp_path / 'out').exists()
+
+
+def test_a_cut_on_the_first_frame_of_the_shot_is_that_shot(tmp_path, capsys):
+    write_dpx_sequence(tmp_path / 'in', range(1, 10))
+    code, plan = run(['render', '-i', str(tmp_path / 'in'), '-o', str(tmp_path / 'out'), '--frames', '2', '--cut', '1',
+                      '--dry-run'], capsys)
+    assert code == 0 and plan['cuts'] == [1] and plan['plan'][0]['window'] == [1, 7]
+
+
+def test_summary_echoes_every_setting_used(tmp_path, capsys, fake_engine):
+    write_dpx_sequence(tmp_path / 'in', range(1, 8))
+    base = ['render', '-i', str(tmp_path / 'in'), '--frames', '3', '-q']
+    code, summary = run(base + ['-o', str(tmp_path / 'a'), '--shot-range', '2-7', '--cut', '5',
+                                '--brightness-tolerance', '40', '--motion-tolerance', '12.5', '--region', '1,1,6,4'], capsys)
+    assert code == 0
+    assert summary['params'] == {'movement': 'slow', 'brightness_tolerance': 40.0, 'colour_tolerance': 100.0,
+                                 'motion_tolerance': 12.5, 'texture_recovery': 100.0, 'texture_scale': 'resolution',
+                                 'source_frame_rate': 0.0}
+    assert set(summary['params']) == {c['name'] for c in headless.CONTROLS}
+    assert summary['engine_controls'] == {'motion_range': 'small', 'detail': 1.0, 'legacy_detail': False, 'luma': 40.0,
+                                          'chroma': 100.0, 'motion': 12.5}
+    assert summary['shot_range'] == [2, 7] and summary['cuts'] == [5] and summary['targets']['frames'] == '3'
+    assert summary['region'] == {'x': 1, 'y': 1, 'width': 6, 'height': 4, 'whole_picture': False}
+    # The depth DPX was written at, also when it was not asked for.
+    assert summary['output']['format'] == 'dpx' and summary['output']['dpx_bit_depth'] == 10
+    assert summary['output']['exr_pixel_type'] is None and summary['output']['exr_compression'] is None
+    assert summary['backend']['requested'] == 'auto'
+    code, summary = run(base + ['-o', str(tmp_path / 'b'), '--dpx-bit-depth', '16'], capsys)
+    assert code == 0 and summary['output']['dpx_bit_depth'] == 16
+    assert images.read_dpx(tmp_path / 'b' / 'scan.0000003.dpx')[1].bits == 16
+    code, summary = run(base + ['-o', str(tmp_path / 'c'), '--output-format', 'exr', '--exr-compression', 'piz'], capsys)
+    assert code == 0 and summary['output'] == {
+        'directory': str(tmp_path / 'c'), 'format': 'exr', 'summary': str(tmp_path / 'c' / 'fabiocolor-deflicker-render.json'),
+        'exr_pixel_type': 'float', 'exr_compression': 'piz', 'dpx_bit_depth': None}
+    code, plan = run(base + ['-o', str(tmp_path / 'd'), '--dry-run'], capsys)
+    assert code == 0 and plan['output']['dpx_bit_depth'] == 10 and plan['engine_controls']['motion_range'] == 'small'
+
+
+# ----------------------------------------------------------------------------- measure
+
+def write_levels(folder, levels, width=20, height=12, border=0, prefix='m.'):
+    """Flat float EXR frames at the given levels, numbered from 1; an optional border stays at 0.5."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for number, level in enumerate(levels, start=1):
+        pixels = np.full((height, width, 3), 0.5, np.float32)
+        inside = pixels[border:height - border, border:width - border] if border else pixels
+        inside[...] = np.asarray(level, np.float32)
+        images.write_exr(folder / f'{prefix}{number:04d}.exr', pixels)
+
+
+def test_measure_reads_flicker_and_not_a_steady_drift(tmp_path, capsys):
+    offset = headless.LEVEL_OFFSET
+    flicker = [0.5 if n % 2 else 0.51 for n in range(12)]
+    write_levels(tmp_path / 'flicker', flicker)
+    code, document = run(['measure', '-i', str(tmp_path / 'flicker'), '--per-frame'], capsys)
+    assert code == 0 and document['status'] == 'ok' and document['frames_not_measured'] == '1,12'
+    step = 100 * (np.log(np.float32(0.51) + offset) - np.log(np.float32(0.5) + offset))   # about 1.9 %
+    measurement = document['measurement']
+    assert measurement['frames_measured'] == 10 and measurement['frames'] == '2-11'
+    for record in ('luma', 'red', 'green', 'blue'):
+        assert measurement['frame_to_frame_percent'][record] == pytest.approx(step / np.sqrt(1.5), abs=2e-4)
+    assert measurement['frame_to_frame_percent']['red_against_green'] == 0
+    assert measurement['per_frame_percent']['columns'] == ['frame', 'luma', 'red', 'green', 'blue']
+    assert [row[1] > 0 for row in measurement['per_frame_percent']['rows']] == [n % 2 == 1 for n in range(2, 12)]
+    # A level that drifts steadily is not flicker.
+    write_levels(tmp_path / 'drift', [(0.3 + offset) * 1.01 ** n - offset for n in range(12)])
+    code, document = run(['measure', '-i', str(tmp_path / 'drift')], capsys)
+    assert code == 0 and document['measurement']['frame_to_frame_percent']['luma'] < 1e-3
+    # A tint that pulses shows in one record against another.
+    write_levels(tmp_path / 'tint', [(0.5, 0.5, 0.5) if n % 2 else (0.52, 0.5, 0.5) for n in range(8)])
+    code, document = run(['measure', '-i', str(tmp_path / 'tint')], capsys)
+    figures = document['measurement']['frame_to_frame_percent']
+    assert figures['red'] > 2 and figures['green'] == 0 and figures['red_against_green'] == figures['red']
+    assert not list(tmp_path.glob('*/*.json'))                                          # measure writes nothing
+
+
+def test_measure_keeps_to_the_shot_and_the_region(tmp_path, capsys):
+    # Two steady shots at different levels, and a border that never changes.
+    write_levels(tmp_path / 'in', [0.3] * 6 + [0.6] * 6, border=3)
+    base = ['measure', '-i', str(tmp_path / 'in')]
+    code, document = run(base + ['--region', '3,3,14,6'], capsys)
+    assert code == 0 and document['measurement']['frame_to_frame_percent']['luma'] > 5       # the cut reads as a change
+    code, document = run(base + ['--region', '3,3,14,6', '--cut', '7'], capsys)
+    assert code == 0 and document['cuts'] == [7] and document['frames_not_measured'] == '1,6-7,12'
+    assert document['measurement']['frame_to_frame_percent']['luma'] == 0
+    assert document['region'] == {'x': 3, 'y': 3, 'width': 14, 'height': 6, 'whole_picture': False}
+    # A flickering picture inside a steady border: the whole frame reads lower than the picture.
+    write_levels(tmp_path / 'b', [0.5 if n % 2 else 0.52 for n in range(8)], width=64, height=36, border=12)
+    whole = run(['measure', '-i', str(tmp_path / 'b')], capsys)[1]['measurement']['frame_to_frame_percent']['luma']
+    picture = run(['measure', '-i', str(tmp_path / 'b'), '--region', '12,12,40,12'], capsys)[1]
+    assert picture['measurement']['frame_to_frame_percent']['luma'] > 2 and whole == 0
+
+
+def test_measure_compares_a_render_with_its_source(tmp_path, capsys, fake_engine):
+    write_levels(tmp_path / 'in', [0.5 if n % 2 else 0.53 for n in range(14)])
+    code, _ = run(['render', '-i', str(tmp_path / 'in'), '-o', str(tmp_path / 'out'), '--frames', '4-11', '-q'], capsys)
+    assert code == 0
+    code, document = run(['measure', '-i', str(tmp_path / 'out'), '--against', str(tmp_path / 'in')], capsys)
+    assert code == 0 and document['measurement']['frames'] == document['against_measurement']['frames'] == '5-10'
+    before, after = document['change']['frame_to_frame_percent']['luma']
+    assert before == document['against_measurement']['frame_to_frame_percent']['luma'] > 3
+    assert after == document['measurement']['frame_to_frame_percent']['luma'] < 0.2 * before   # the window mean is steadier
+    assert document['against']['directory'] == str(tmp_path / 'in')
+
+
+@pytest.mark.parametrize('extra, words', [
+    (['--frames', '1'], 'nothing to measure'),
+    (['--frames', '30'], 'frames not on disk: 30'),
+    (['--cut', '99'], '--cut 99 is outside the shot 1-8'),
+    (['--region', '0,0,99,4'], 'not inside the 20x12 picture'),
+    (['--shot-range', '2-6', '--frames', '7'], 'frames outside --shot-range 2-6: 7'),
+])
+def test_measure_refuses_what_it_cannot_measure(tmp_path, capsys, extra, words):
+    write_levels(tmp_path / 'in', [0.5] * 8)
+    code, document = run(['measure', '-i', str(tmp_path / 'in'), *extra], capsys)
+    assert code == 2 and document['status'] == 'failed' and words in document['errors'][0]['message']
+
+
+def test_measure_against_needs_the_same_frames(tmp_path, capsys):
+    write_levels(tmp_path / 'render', [0.5] * 8)
+    write_levels(tmp_path / 'source', [0.5] * 5)
+    code, document = run(['measure', '-i', str(tmp_path / 'render'), '--against', str(tmp_path / 'source')], capsys)
+    assert code == 2 and 'has no frames 6-8' in document['errors'][0]['message']

@@ -15,6 +15,6 @@
     <choice id="cli" visible="true" selected="true" title="Command line" description="The fabiocolor-deflicker command, in /usr/local/fabiocolor-deflicker with a link in /usr/local/bin.">
         <pkg-ref id="com.fabiocolor.FabiocolorDeflicker.cli"/>
     </choice>
-    <pkg-ref id="com.fabiocolor.FabiocolorDeflicker" version="1.2.0" onConclusion="none">FabiocolorDeflicker-plugin.pkg</pkg-ref>
-    <pkg-ref id="com.fabiocolor.FabiocolorDeflicker.cli" version="1.2.0" onConclusion="none">FabiocolorDeflicker-cli.pkg</pkg-ref>
+    <pkg-ref id="com.fabiocolor.FabiocolorDeflicker" version="1.3.0" onConclusion="none">FabiocolorDeflicker-plugin.pkg</pkg-ref>
+    <pkg-ref id="com.fabiocolor.FabiocolorDeflicker.cli" version="1.3.0" onConclusion="none">FabiocolorDeflicker-cli.pkg</pkg-ref>
 </installer-gui-script>

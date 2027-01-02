@@ -80,7 +80,7 @@ def digest(path):
 def smoke_test(executable, scratch, engines):
     env = {name: value for name, value in os.environ.items()
            if not name.upper().startswith('FABIOCOLOR_DEFLICKER_')}
-    for args in (['--version'], ['render', '--help'], ['controls']):
+    for args in (['--version'], ['render', '--help'], ['controls'], ['guide'], ['measure', '--help']):
         subprocess.run([str(executable), *args], cwd=scratch, env=env, check=True,
                        stdout=subprocess.DEVNULL)
 

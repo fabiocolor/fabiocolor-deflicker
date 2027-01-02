@@ -7,6 +7,8 @@ and colour. The blend also softens grain, so grain and fine detail from the
 original frame are put back at the end.
 
 The command-line option for each control is in brackets.
+`fabiocolor-deflicker guide` says which control answers which fault of a
+result.
 
 ## Flicker
 
